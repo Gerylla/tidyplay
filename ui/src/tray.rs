@@ -95,7 +95,8 @@ impl ksni::Tray for Tray {
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
-        let info = |label: &str| StandardItem { label: label.replace('_', "__"), enabled: false, ..Default::default() }.into();
+        // Nicht ausgegraut, damit Name und RAM gut lesbar sind. Ein Klick tut nichts.
+        let info = |label: &str| StandardItem { label: label.replace('_', "__"), ..Default::default() }.into();
         let mut items = vec![
             info(&self.name),
             info(&self.time),

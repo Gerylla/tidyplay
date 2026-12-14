@@ -4,6 +4,10 @@
 
 Windows-Spiele **und andere Windows-Programme** unter Linux starten – schlank, ohne Launcher-Oberfläche und **ohne Reste im RAM**.
 
+<p align="center">
+  <img src="docs/screenshots/tray.png" alt="Menü in der Kontrollleiste mit World of Warcraft und Battle.net, RAM getrennt angezeigt">
+</p>
+
 tidyplay nutzt Proton (über [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher)) als Motor, kümmert sich aber selbst um alles drumherum:
 
 - **Nicht nur Spiele:** Auch andere Programme gehen, solange sie unter Proton laufen – Launcher, Lernsoftware, kleine Werkzeuge.
@@ -16,6 +20,10 @@ tidyplay nutzt Proton (über [umu-launcher](https://github.com/Open-Wine-Compone
 - **Symbol in der Kontrollleiste**, solange ein Programm läuft: Laufzeit, RAM, Beenden. Startest du ein Spiel aus einem Launcher wie Battle.net, zeigt es das Spiel, beide RAM-Werte einzeln und kann nur das Spiel beenden.
 - **Kein Hintergrundprozess:** Läuft kein Spiel, läuft auch tidyplay nicht.
 - Automatisch an, wenn verfügbar: **proton-cachyos**, **NTSync**, **GameMode**.
+
+| Doppelklick zum Installieren | Sehen, dass es startet | Rechtsklick zum Deinstallieren |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/ask.png" alt="Frage, ob ein Programm installiert werden soll" width="300"> | <img src="docs/screenshots/splash.png" alt="Startfenster mit Fortschrittsbalken" width="300"> | <img src="docs/screenshots/uninstall.png" alt="Startmenü-Eintrag mit Deinstallieren" width="300"> |
 
 ## Installation
 

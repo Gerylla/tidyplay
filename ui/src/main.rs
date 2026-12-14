@@ -59,7 +59,6 @@ fn main() -> ExitCode {
     if mode == "tray" {
         return tray::run(&args);
     }
-    let _ = slint::set_xdg_app_id("tidyplay");
     let result = match mode.as_str() {
         "splash" => splash(&args),
         "ask" => ask(&args),
@@ -79,8 +78,15 @@ fn main() -> ExitCode {
     }
 }
 
+/// Verknüpft das Fenster mit tidyplay-open.desktop, von dort kommt das Icon.
+/// Geht erst, wenn das erste Fenster angelegt ist – vorher wirkt der Aufruf nicht.
+fn set_app_id() {
+    let _ = slint::set_xdg_app_id("tidyplay-open");
+}
+
 fn splash(args: &Args) -> Result<(), slint::PlatformError> {
     let window = SplashWindow::new()?;
+    set_app_id();
     window.set_name(args.get("--name"));
     window.set_step("Wird vorbereitet …".into());
     window.set_first(args.has("--first"));
@@ -112,6 +118,7 @@ fn splash(args: &Args) -> Result<(), slint::PlatformError> {
 
 fn ask(args: &Args) -> Result<(), slint::PlatformError> {
     let window = AskWindow::new()?;
+    set_app_id();
     window.set_name(args.get("--name"));
     window.set_file(args.get("--file"));
     window.set_installer(args.has("--installer"));
@@ -136,6 +143,7 @@ fn ask(args: &Args) -> Result<(), slint::PlatformError> {
 
 fn uninstall(args: &Args) -> Result<(), slint::PlatformError> {
     let window = UninstallWindow::new()?;
+    set_app_id();
     window.set_name(args.get("--name"));
     window.set_message(args.get("--text"));
     window.on_cancel(|| {
@@ -152,6 +160,7 @@ fn uninstall(args: &Args) -> Result<(), slint::PlatformError> {
 
 fn error(args: &Args) -> Result<(), slint::PlatformError> {
     let window = ErrorWindow::new()?;
+    set_app_id();
     window.set_name(args.get("--name"));
     window.set_message(args.get("--text"));
     let log = args.get("--log");

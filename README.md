@@ -6,6 +6,10 @@
 
 tidyplay runs Windows games **and other Windows programs** on Linux. Double-click an installer or an `.exe`, use it, and when you quit, every leftover Wine process is gone.
 
+<p align="center">
+  <img src="docs/screenshots/tray.png" alt="Tray menu showing World of Warcraft and Battle.net with separate memory use">
+</p>
+
 It uses Proton through [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) and takes care of everything around it:
 
 - **Not just games.** Anything that runs under Proton works: launchers, learning software, small tools.
@@ -16,6 +20,10 @@ It uses Proton through [umu-launcher](https://github.com/Open-Wine-Components/um
 - **Tray icon while something runs**: play time, memory, quit. Start a game from a launcher such as Battle.net and the icon switches to that game, shows both separately, and can quit just the game.
 - **Uninstall with a right-click** in the start menu, and keep your saves if you like.
 - **No background process.** No game running means no tidyplay running.
+
+| Double-click to install | See that it is starting | Right-click to uninstall |
+|:---:|:---:|:---:|
+| <img src="docs/screenshots/ask.png" alt="Window asking whether to install a program" width="300"> | <img src="docs/screenshots/splash.png" alt="Start window with progress bar" width="300"> | <img src="docs/screenshots/uninstall.png" alt="Start menu entry with an uninstall option" width="300"> |
 
 > **Early version.** Developed and tested on CachyOS with KDE Plasma. Building also works on Fedora 44. The commands for the other systems below are untested, so please open an issue if something is missing. The interface is currently in German only.
 
