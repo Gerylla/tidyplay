@@ -7,6 +7,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 
+use crate::lang::pick;
 use crate::paths;
 
 fn binary() -> Option<PathBuf> {
@@ -24,6 +25,8 @@ fn command(mode: &str) -> Option<Command> {
     }
     let mut c = Command::new(binary()?);
     c.arg(mode);
+    // Die Oberfläche entscheidet nichts selbst, auch nicht die Sprache.
+    c.env("TIDYPLAY_LANG", pick("de", "en"));
     Some(c)
 }
 

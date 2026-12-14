@@ -10,7 +10,7 @@ use std::io::BufRead;
 use std::process::{Command, ExitCode};
 use std::rc::Rc;
 
-use slint::{ModelRc, SharedString, VecModel};
+use slint::{ComponentHandle, Global, ModelRc, SharedString, VecModel};
 
 slint::include_modules!();
 
@@ -65,7 +65,13 @@ fn main() -> ExitCode {
         "error" => error(&args),
         "uninstall" => uninstall(&args),
         _ => {
-            eprintln!("tidyplay-ui wird von tidyplay gestartet und hat keine eigenen Befehle.");
+            eprintln!(
+                "{}",
+                pick(
+                    "tidyplay-ui wird von tidyplay gestartet und hat keine eigenen Befehle.",
+                    "tidyplay-ui is started by tidyplay and has no commands of its own.",
+                )
+            );
             return ExitCode::from(2);
         }
     };
@@ -78,17 +84,30 @@ fn main() -> ExitCode {
     }
 }
 
-/// Verknüpft das Fenster mit tidyplay-open.desktop, von dort kommt das Icon.
-/// Geht erst, wenn das erste Fenster angelegt ist – vorher wirkt der Aufruf nicht.
-fn set_app_id() {
+/// Die Sprache legt tidyplay fest und gibt sie als Umgebungsvariable mit.
+fn german() -> bool {
+    std::env::var("TIDYPLAY_LANG").is_ok_and(|l| l == "de")
+}
+
+fn pick(de: &'static str, en: &'static str) -> &'static str {
+    if german() { de } else { en }
+}
+
+/// Setzt die Sprache und verknüpft das Fenster mit tidyplay-open.desktop, von dort
+/// kommt das Icon. Letzteres geht erst, wenn das erste Fenster angelegt ist.
+fn prepare<'a, W: ComponentHandle>(window: &'a W)
+where
+    Language<'a>: Global<'a, W>,
+{
+    window.global::<Language>().set_german(german());
     let _ = slint::set_xdg_app_id("tidyplay-open");
 }
 
 fn splash(args: &Args) -> Result<(), slint::PlatformError> {
     let window = SplashWindow::new()?;
-    set_app_id();
+    prepare(&window);
     window.set_name(args.get("--name"));
-    window.set_step("Wird vorbereitet …".into());
+    window.set_step(pick("Wird vorbereitet …", "Getting ready …").into());
     window.set_first(args.has("--first"));
 
     window.on_hide_window(|| {
@@ -118,7 +137,7 @@ fn splash(args: &Args) -> Result<(), slint::PlatformError> {
 
 fn ask(args: &Args) -> Result<(), slint::PlatformError> {
     let window = AskWindow::new()?;
-    set_app_id();
+    prepare(&window);
     window.set_name(args.get("--name"));
     window.set_file(args.get("--file"));
     window.set_installer(args.has("--installer"));
@@ -143,7 +162,7 @@ fn ask(args: &Args) -> Result<(), slint::PlatformError> {
 
 fn uninstall(args: &Args) -> Result<(), slint::PlatformError> {
     let window = UninstallWindow::new()?;
-    set_app_id();
+    prepare(&window);
     window.set_name(args.get("--name"));
     window.set_message(args.get("--text"));
     window.on_cancel(|| {
@@ -160,7 +179,7 @@ fn uninstall(args: &Args) -> Result<(), slint::PlatformError> {
 
 fn error(args: &Args) -> Result<(), slint::PlatformError> {
     let window = ErrorWindow::new()?;
-    set_app_id();
+    prepare(&window);
     window.set_name(args.get("--name"));
     window.set_message(args.get("--text"));
     let log = args.get("--log");
@@ -196,8 +215,8 @@ mod tests {
 
     #[test]
     fn choices_exclude_each_other() {
-        const OWN: &str = "Eigenständiges Programm";
-        const EXISTING: &str = "Gehört zu etwas Vorhandenem (Patch, DLC)";
+        const OWN: &str = "Standalone program";
+        const EXISTING: &str = "Belongs to something installed (patch, DLC)";
         i_slint_backend_testing::init_no_event_loop();
         let w = AskWindow::new().unwrap();
         w.set_games(ModelRc::from(Rc::new(VecModel::from(vec!["Battle.net".into()]))));
@@ -209,6 +228,9 @@ mod tests {
         click(&w, EXISTING);
         click(&w, OWN);
         assert!(!w.get_existing() && checked(&w, OWN) && !checked(&w, EXISTING));
+
+        w.global::<Language>().set_german(true);
+        assert!(checked(&w, "Eigenständiges Programm"));
     }
 
     #[test]

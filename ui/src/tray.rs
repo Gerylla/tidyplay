@@ -9,7 +9,7 @@ use std::process::{Command, ExitCode};
 use ksni::blocking::TrayMethods;
 use ksni::menu::{MenuItem, StandardItem};
 
-use crate::Args;
+use crate::{Args, german, pick};
 
 struct Tray {
     /// Angezeigter Titel, z.B. "World of Warcraft (über Battle.net)"
@@ -60,11 +60,14 @@ impl Tray {
             }
             let closed = c.status().is_ok_and(|s| s.success());
             if !closed && let Ok(me) = std::env::current_exe() {
-                let _ = Command::new(me)
-                    .args(["error", "--name", &format!("„{name}“ ist noch offen")])
-                    .args(["--text", "Vielleicht fragt das Programm, ob es speichern soll. Sieh dort kurz nach. \
-                                      Mit „Sofort beenden“ im Menü des Symbols geht ungespeicherter Fortschritt verloren."])
-                    .status();
+                let title = if german() { format!("„{name}“ ist noch offen") } else { format!("“{name}” is still open") };
+                let text = pick(
+                    "Vielleicht fragt das Programm, ob es speichern soll. Sieh dort kurz nach. \
+                     Mit „Sofort beenden“ im Menü des Symbols geht ungespeicherter Fortschritt verloren.",
+                    "The program may be asking whether to save. Please have a look there. \
+                     Choosing “Quit immediately” in the tray menu loses any unsaved progress.",
+                );
+                let _ = Command::new(me).args(["error", "--name", &title, "--text", text]).status();
             }
         });
     }
@@ -103,7 +106,7 @@ impl ksni::Tray for Tray {
             info(&self.memory),
             MenuItem::Separator,
             StandardItem {
-                label: "Protokoll öffnen".into(),
+                label: pick("Protokoll öffnen", "Open log").into(),
                 icon_name: "text-x-log".into(),
                 activate: Box::new(|t: &mut Self| {
                     if let Ok(mut child) = Command::new("xdg-open").arg(&t.log).spawn() {
@@ -127,12 +130,13 @@ impl ksni::Tray for Tray {
             );
         };
         if self.game.is_empty() {
-            stop("Beenden".into(), "application-exit", Stop::All);
-            stop("Sofort beenden (ohne Speichern)".into(), "process-stop", Stop::Now);
+            stop(pick("Beenden", "Quit").into(), "application-exit", Stop::All);
+            stop(pick("Sofort beenden (ohne Speichern)", "Quit immediately (without saving)").into(), "process-stop", Stop::Now);
         } else {
-            stop(format!("Nur {} beenden", self.game), "window-close", Stop::Game);
-            stop("Alles beenden".into(), "application-exit", Stop::All);
-            stop("Alles sofort beenden (ohne Speichern)".into(), "process-stop", Stop::Now);
+            let only = if german() { format!("Nur {} beenden", self.game) } else { format!("Quit only {}", self.game) };
+            stop(only, "window-close", Stop::Game);
+            stop(pick("Alles beenden", "Quit everything").into(), "application-exit", Stop::All);
+            stop(pick("Alles sofort beenden (ohne Speichern)", "Quit everything immediately (without saving)").into(), "process-stop", Stop::Now);
         }
         items
     }
@@ -158,7 +162,7 @@ pub fn run(args: &Args) -> ExitCode {
         tidyplay: text("--tidyplay"),
         log: text("--log"),
         game: String::new(),
-        time: "Wird gestartet …".into(),
+        time: pick("Wird gestartet …", "Starting …").into(),
         memory: String::new(),
         icon: load_icon(&text("--icon")).into_iter().collect(),
         icon_path: text("--icon"),
@@ -167,7 +171,7 @@ pub fn run(args: &Args) -> ExitCode {
     let handle = match tray.spawn() {
         Ok(handle) => handle,
         Err(e) => {
-            eprintln!("tidyplay-ui: kein Symbol in der Kontrollleiste möglich: {e}");
+            eprintln!("tidyplay-ui: {}: {e}", pick("kein Symbol in der Kontrollleiste möglich", "cannot show a tray icon"));
             return ExitCode::FAILURE;
         }
     };

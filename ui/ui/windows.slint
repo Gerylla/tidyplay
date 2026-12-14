@@ -1,5 +1,10 @@
 import { Button, CheckBox, ComboBox, Palette, ProgressIndicator, VerticalBox } from "std-widgets.slint";
 
+// Wird beim Öffnen gesetzt, siehe prepare() in main.rs.
+export global Language {
+    in property <bool> german;
+}
+
 component Title inherits Text {
     font-size: 18px;
     font-weight: 600;
@@ -64,15 +69,18 @@ export component SplashWindow inherits Window {
     VerticalBox {
         padding: 22px;
         spacing: 12px;
-        Title { text: name + " wird gestartet"; }
+        Title { text: Language.german ? name + " wird gestartet" : "Starting " + name; }
         ProgressIndicator { indeterminate: true; }
-        Text { text: stopping ? "Wird abgebrochen …" : step; wrap: word-wrap; }
-        if first: Hint { text: "Beim ersten Start dauert es etwas länger. Danach geht es schneller."; }
+        Text { text: stopping ? (Language.german ? "Wird abgebrochen …" : "Cancelling …") : step; wrap: word-wrap; }
+        if first: Hint {
+            text: Language.german ? "Beim ersten Start dauert es etwas länger. Danach geht es schneller."
+                : "The first start takes a little longer. After that it is faster.";
+        }
         HorizontalLayout {
             spacing: 8px;
             Rectangle { }
-            Button { text: "Abbrechen"; enabled: !stopping; clicked => { cancel(); } }
-            Button { text: "Ausblenden"; clicked => { hide-window(); } }
+            Button { text: Language.german ? "Abbrechen" : "Cancel"; enabled: !stopping; clicked => { cancel(); } }
+            Button { text: Language.german ? "Ausblenden" : "Hide"; clicked => { hide-window(); } }
         }
     }
 }
@@ -88,28 +96,29 @@ export component AskWindow inherits Window {
     callback start();
     callback cancel();
 
-    title: installer ? "Programm installieren" : "Programm starten";
+    title: installer ? (Language.german ? "Programm installieren" : "Install program") : (Language.german ? "Programm starten" : "Run program");
     width: 440px;
     VerticalBox {
         padding: 22px;
         spacing: 12px;
-        Title { text: installer ? name + " installieren?" : name + " starten?"; }
+        Title { text: installer ? (Language.german ? name + " installieren?" : "Install " + name + "?") : (Language.german ? name + " starten?" : "Run " + name + "?"); }
         Hint { text: file; wrap: char-wrap; }
         if games.length > 0: VerticalLayout {
             spacing: 6px;
-            Choice { text: "Eigenständiges Programm"; selected: !existing; chosen => { existing = false; } }
-            Choice { text: "Gehört zu etwas Vorhandenem (Patch, DLC)"; selected: existing; chosen => { existing = true; } }
+            Choice { text: Language.german ? "Eigenständiges Programm" : "Standalone program"; selected: !existing; chosen => { existing = false; } }
+            Choice { text: Language.german ? "Gehört zu etwas Vorhandenem (Patch, DLC)" : "Belongs to something installed (patch, DLC)"; selected: existing; chosen => { existing = true; } }
             if existing: ComboBox { model: games; current-index <=> box-index; }
         }
         Text {
-            text: "Windows-Programme können auf deine Dateien zugreifen. Öffne nur, was aus einer Quelle stammt, der du vertraust.";
+            text: Language.german ? "Windows-Programme können auf deine Dateien zugreifen. Öffne nur, was aus einer Quelle stammt, der du vertraust."
+                : "Windows programs can access your files. Only open what comes from a source you trust.";
             wrap: word-wrap;
         }
         HorizontalLayout {
             spacing: 8px;
             Rectangle { }
-            Button { text: "Abbrechen"; clicked => { cancel(); } }
-            Button { text: installer ? "Installieren" : "Starten"; primary: true; clicked => { start(); } }
+            Button { text: Language.german ? "Abbrechen" : "Cancel"; clicked => { cancel(); } }
+            Button { text: installer ? (Language.german ? "Installieren" : "Install") : (Language.german ? "Starten" : "Run"); primary: true; clicked => { start(); } }
         }
     }
 }
@@ -121,24 +130,26 @@ export component UninstallWindow inherits Window {
     callback remove();
     callback cancel();
 
-    title: "Deinstallieren";
+    title: Language.german ? "Deinstallieren" : "Uninstall";
     width: 440px;
     VerticalBox {
         padding: 22px;
         spacing: 12px;
-        Title { text: name + " deinstallieren?"; }
+        Title { text: Language.german ? name + " deinstallieren?" : "Uninstall " + name + "?"; }
         Text { text: message; wrap: word-wrap; }
-        box := CheckBox { text: "Spielstände und Einstellungen behalten"; checked: true; }
+        box := CheckBox { text: Language.german ? "Spielstände und Einstellungen behalten" : "Keep saves and settings"; checked: true; }
         Hint {
             text: box.checked
-                ? "Behält Dokumente, gespeicherte Spiele und AppData. Was ein Spiel in seinem eigenen Programmordner speichert, wird trotzdem gelöscht."
-                : "Alles wird endgültig gelöscht und landet nicht im Papierkorb.";
+                ? (Language.german ? "Behält Dokumente, gespeicherte Spiele und AppData. Was ein Spiel in seinem eigenen Programmordner speichert, wird trotzdem gelöscht."
+                    : "Keeps documents, saved games and AppData. Anything a game stores in its own program folder is still deleted.")
+                : (Language.german ? "Alles wird endgültig gelöscht und landet nicht im Papierkorb."
+                    : "Everything is deleted permanently and does not go to the trash.");
         }
         HorizontalLayout {
             spacing: 8px;
             Rectangle { }
-            Button { text: "Deinstallieren"; clicked => { remove(); } }
-            Button { text: "Abbrechen"; primary: true; clicked => { cancel(); } }
+            Button { text: Language.german ? "Deinstallieren" : "Uninstall"; clicked => { remove(); } }
+            Button { text: Language.german ? "Abbrechen" : "Cancel"; primary: true; clicked => { cancel(); } }
         }
     }
 }
@@ -160,8 +171,8 @@ export component ErrorWindow inherits Window {
         HorizontalLayout {
             spacing: 8px;
             Rectangle { }
-            if has-log: Button { text: "Protokoll öffnen"; clicked => { show-log(); } }
-            Button { text: "Schließen"; primary: true; clicked => { done(); } }
+            if has-log: Button { text: Language.german ? "Protokoll öffnen" : "Open log"; clicked => { show-log(); } }
+            Button { text: Language.german ? "Schließen" : "Close"; primary: true; clicked => { done(); } }
         }
     }
 }

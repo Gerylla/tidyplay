@@ -7,6 +7,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::lang::{pick, t};
+
 pub fn search_dirs() -> Vec<PathBuf> {
     let mut dirs = vec![PathBuf::from("/usr/share/steam/compatibilitytools.d")];
     if let Some(home) = dirs::home_dir() {
@@ -48,8 +50,8 @@ pub fn resolve(setting: Option<&str>) -> Option<String> {
                 return Some(p.to_string_lossy().into_owned());
             }
             crate::notify::warn(
-                "Proton-Version nicht gefunden",
-                &format!("„{s}“ ist nicht installiert – nehme die automatische Wahl."),
+                pick("Proton-Version nicht gefunden", "Proton version not found"),
+                &t!("„{s}“ ist nicht installiert – nehme die automatische Wahl.", "“{s}” is not installed – using the automatic choice."),
             );
             auto()
         }

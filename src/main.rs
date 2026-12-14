@@ -4,6 +4,7 @@ mod config;
 mod explain;
 mod game;
 mod install;
+mod lang;
 mod launchers;
 mod notify;
 mod paths;
@@ -20,9 +21,10 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use game::Game;
+use lang::{pick, t};
 
-const HELP: &str = "\
-tidyplay – Windows-Spiele unter Linux, schlank und ohne Reste
+const HELP_DE: &str = "\
+tidyplay – Windows-Programme und -Spiele unter Linux, schlank und ohne Reste
 
 Einfach so:
   tidyplay setup              einmal ausführen – danach startet ein Doppelklick
@@ -47,10 +49,40 @@ Befehle:
 Nach einem Installer erkennt tidyplay das neue Spiel selbst und legt es ins Startmenü.
 ";
 
+const HELP_EN: &str = "\
+tidyplay – Windows games and programs on Linux, lean and without leftovers
+
+Just use it:
+  tidyplay setup              run once – after that, double-clicking an .exe
+                              starts the game or the installer
+  tidyplay <file.exe>         start a game or installer
+
+Commands:
+  run <file.exe> [-- args]    start a game (arguments after -- go to the game)
+      --in <game-id>          in the folder of an existing game (patch, DLC)
+  status                      running games and their memory use
+  open <file.exe>             like a double-click: asks first for new files
+  stop [game-id] [--force]    close games properly; --force quits immediately
+  stop <game-id> --game       close only the game, the launcher stays open
+  list                        all games/prefixes with their size
+  add <file.exe> [name]       create a start menu entry by hand
+  config <file.exe|id>        open the settings for a game
+  remove <id>                 delete a game prefix and its entries (asks in the terminal)
+  uninstall <id>              the same with a window, like right-clicking in the start menu
+  doctor                      system check
+  setup                       set up (double-click, ~/.local/bin)
+
+After an installer has run, tidyplay finds the new game and adds it to the start menu.
+";
+
+fn help() -> &'static str {
+    pick(HELP_DE, HELP_EN)
+}
+
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let Some(first) = args.next() else {
-        print!("{HELP}");
+        print!("{}", help());
         print_status();
         return ExitCode::SUCCESS;
     };
@@ -60,14 +92,14 @@ fn main() -> ExitCode {
         "run" => match rest.split_first() {
             Some((flag, more)) if flag == "--in" => match more {
                 [id, exe, extra @ ..] => cmd_run_in(Path::new(exe), id, strip_dashes(extra)),
-                _ => Err("Beispiel: tidyplay run --in <spiel-id> ~/Downloads/patch.exe".into()),
+                _ => Err(t!("Beispiel: tidyplay run --in <spiel-id> ~/Downloads/patch.exe", "Example: tidyplay run --in <game-id> ~/Downloads/patch.exe")),
             },
             Some((exe, extra)) => cmd_run(Path::new(exe), strip_dashes(extra)),
-            None => Err("Welche .exe? Beispiel: tidyplay run ~/Downloads/setup.exe".into()),
+            None => Err(t!("Welche .exe? Beispiel: tidyplay run ~/Downloads/setup.exe", "Which .exe? Example: tidyplay run ~/Downloads/setup.exe")),
         },
         "open" => match rest.first() {
             Some(exe) => cmd_open(Path::new(exe)),
-            None => Err("Welche .exe? Beispiel: tidyplay open ~/Downloads/setup.exe".into()),
+            None => Err(t!("Welche .exe? Beispiel: tidyplay open ~/Downloads/setup.exe", "Which .exe? Example: tidyplay open ~/Downloads/setup.exe")),
         },
         "status" => {
             print_status();
@@ -78,31 +110,31 @@ fn main() -> ExitCode {
             let id = rest.iter().find(|a| !a.starts_with("--")).map(String::as_str);
             match (id, has("--game")) {
                 (Some(id), true) => cmd_stop_game(id),
-                (None, true) => Err("Welcher Launcher? Beispiel: tidyplay stop battlenet --game".into()),
+                (None, true) => Err(t!("Welcher Launcher? Beispiel: tidyplay stop battlenet --game", "Which launcher? Example: tidyplay stop battlenet --game")),
                 (id, false) => cmd_stop(id, has("--force")),
             }
         }
         "list" | "ls" => cmd_list(),
         "add" => match rest.first() {
             Some(exe) => cmd_add(Path::new(exe), rest.get(1).map(String::as_str)),
-            None => Err("Welche .exe? Beispiel: tidyplay add ~/Games/Foo/foo.exe".into()),
+            None => Err(t!("Welche .exe? Beispiel: tidyplay add ~/Games/Foo/foo.exe", "Which .exe? Example: tidyplay add ~/Games/Foo/foo.exe")),
         },
         "config" => match rest.first() {
             Some(target) => cmd_config(target),
-            None => Err("Für welches Spiel? `tidyplay list` zeigt die IDs.".into()),
+            None => Err(t!("Für welches Spiel? `tidyplay list` zeigt die IDs.", "For which game? `tidyplay list` shows the IDs.")),
         },
         "remove" | "rm" => match rest.first() {
             Some(id) => cmd_remove(id),
-            None => Err("Welches Spiel? `tidyplay list` zeigt die IDs.".into()),
+            None => Err(t!("Welches Spiel? `tidyplay list` zeigt die IDs.", "Which game? `tidyplay list` shows the IDs.")),
         },
         "uninstall" => match rest.first() {
             Some(id) => cmd_uninstall(id),
-            None => Err("Welches Spiel? `tidyplay list` zeigt die IDs.".into()),
+            None => Err(t!("Welches Spiel? `tidyplay list` zeigt die IDs.", "Which game? `tidyplay list` shows the IDs.")),
         },
         "setup" => setup::setup().map(|_| 0).map_err(|e| e.to_string()),
         "doctor" => Ok(if setup::doctor() { 0 } else { 1 }),
         "help" | "-h" | "--help" => {
-            print!("{HELP}");
+            print!("{}", help());
             Ok(0)
         }
         "--version" | "-V" => {
@@ -111,7 +143,7 @@ fn main() -> ExitCode {
         }
         // `tidyplay spiel.exe` – auch für Dateimanager und binfmt
         other if Path::new(other).is_file() => cmd_run(Path::new(other), strip_dashes(&rest)),
-        other => Err(format!("Unbekannter Befehl oder Datei nicht gefunden: {other}\n\n{HELP}")),
+        other => Err(t!("Unbekannter Befehl oder Datei nicht gefunden: {other}\n\n{}", "Unknown command or file not found: {other}\n\n{}", help())),
     };
 
     match result {
@@ -119,7 +151,7 @@ fn main() -> ExitCode {
         Err(msg) => {
             // Aus dem Dateimanager gestartet gibt es kein Terminal, das jemand liest.
             if matches!(first.as_str(), "run" | "open" | "uninstall") && !io::IsTerminal::is_terminal(&io::stderr()) {
-                ui::error("Das hat nicht geklappt", &msg, None);
+                ui::error(pick("Das hat nicht geklappt", "That did not work"), &msg, None);
             }
             notify::error("tidyplay", &msg);
             ExitCode::FAILURE
@@ -179,8 +211,9 @@ fn check_exe(exe: &Path) -> Result<(), String> {
     if read.is_ok() && &magic == b"MZ" {
         return Ok(());
     }
-    Err(format!(
+    Err(t!(
         "„{}“ ist kein gültiges Windows-Programm. Vielleicht wurde der Download abgebrochen – lade die Datei am besten noch einmal herunter.",
+        "“{}” is not a valid Windows program. The download may have been interrupted – try downloading the file again.",
         exe.file_name().unwrap_or_default().to_string_lossy()
     ))
 }
@@ -191,11 +224,21 @@ fn run_game(game: Game, extra: &[String]) -> Result<i32, String> {
     let installer = install::looks_like_installer(&game.exe);
 
     if !paths::applications().join("tidyplay-open.desktop").exists() && std::io::IsTerminal::is_terminal(&io::stderr()) {
-        eprintln!("tidyplay: Tipp – einmal `tidyplay setup` ausführen, dann reicht ein Doppelklick auf .exe-Dateien.");
+        eprintln!(
+            "{}",
+            pick(
+                "tidyplay: Tipp – einmal `tidyplay setup` ausführen, dann reicht ein Doppelklick auf .exe-Dateien.",
+                "tidyplay: Tip – run `tidyplay setup` once, then you can simply double-click .exe files.",
+            )
+        );
     }
     notify::info(
-        if installer { "Installer startet" } else { "Spiel startet" },
-        &format!("„{}“", game.name),
+        if installer {
+            pick("Installer startet", "Starting installer")
+        } else {
+            pick("Programm startet", "Starting program")
+        },
+        &t!("„{}“", "“{}”", game.name),
     );
 
     let before = install::snapshot(&game.prefix);
@@ -207,31 +250,33 @@ fn run_game(game: Game, extra: &[String]) -> Result<i32, String> {
     if !in_prefix && !installer && report.duration >= Duration::from_secs(60) && install::entries_of(&game.id).is_empty() {
         let name = entry_name(&game);
         if install::create_entry(&game.id, &name, &game.exe).is_ok() {
-            notify::info("Zum Startmenü hinzugefügt", &format!("„{name}“"));
+            notify::info(pick("Zum Startmenü hinzugefügt", "Added to the start menu"), &t!("„{name}“", "“{name}”"));
         }
     }
 
     let code = report.exit_code.unwrap_or(0);
-    let mut summary = format!(
-        "Spielzeit {} · RAM-Spitze {}",
+    let mut summary = t!(
+        "Laufzeit {} · RAM-Spitze {}",
+        "Ran for {} · peak memory {}",
         paths::human_duration(report.duration),
         paths::human_bytes(report.peak_bytes)
     );
     if report.cleaned > 0 {
-        summary.push_str(&format!(" · {} Reste aufgeräumt", report.cleaned));
+        summary.push_str(&t!(" · {} Reste aufgeräumt", " · {} leftovers cleaned up", report.cleaned));
     }
     if !report.isolated {
-        summary.push_str(" · ohne systemd-Isolation");
+        summary.push_str(pick(" · ohne systemd-Isolation", " · without systemd isolation"));
     }
 
     if code != 0 && report.duration < Duration::from_secs(20) {
-        let title = format!("„{}“ konnte nicht gestartet werden", game.name);
+        let title = t!("„{}“ konnte nicht gestartet werden", "“{}” could not be started", game.name);
         let log = std::fs::read(game.log_path()).unwrap_or_default();
         let text = explain::failure(&String::from_utf8_lossy(&log), &game.exe);
         ui::error(&title, &text, Some(&game.log_path()));
-        notify::error(&title, &format!("{text}\nFehlercode {code}, Protokoll: {}", game.log_path().display()));
+        let details = t!("Fehlercode {code}, Protokoll: {}", "Error code {code}, log: {}", game.log_path().display());
+        notify::error(&title, &format!("{text}\n{details}"));
     } else if settings.notify_on_exit() {
-        notify::info(&format!("„{}“ beendet", game.name), &summary);
+        notify::info(&t!("„{}“ beendet", "“{}” closed", game.name), &summary);
     } else {
         eprintln!("tidyplay: {summary}");
     }
@@ -258,12 +303,13 @@ fn entry_name(game: &Game) -> String {
 fn print_status() {
     let running = runner::running();
     if running.is_empty() {
-        println!("Gerade läuft kein Spiel über tidyplay.");
+        println!("{}", pick("Gerade läuft nichts über tidyplay.", "Nothing is running through tidyplay right now."));
         return;
     }
-    println!("Laufende Spiele:");
+    println!("{}", pick("Laufende Programme:", "Running programs:"));
     for r in running {
-        println!("  {:<50} {:>10}  {} Prozesse", r.unit, paths::human_bytes(r.memory), r.processes);
+        let processes = t!("{} Prozesse", "{} processes", r.processes);
+        println!("  {:<50} {:>10}  {processes}", r.unit, paths::human_bytes(r.memory));
         if let Some(text) = r.breakdown() {
             println!("      {text}");
         }
@@ -272,18 +318,25 @@ fn print_status() {
 
 fn cmd_stop_game(id: &str) -> Result<i32, String> {
     let Some(r) = runner::running().into_iter().find(|r| r.is(id)) else {
-        println!("Nichts zu beenden.");
+        println!("{}", pick("Nichts zu beenden.", "Nothing to close."));
         return Ok(0);
     };
     match runner::close_game(&r.dir, &paths::prefixes().join(id)) {
-        Some((name, true)) => println!("  ✔ beendet: {name}"),
+        Some((name, true)) => println!("  ✔ {}", t!("beendet: {name}", "closed: {name}")),
         Some((name, false)) => {
-            println!("  · noch offen: {name} – vielleicht fragt das Programm nach dem Speichern.");
+            println!("{}", still_open(&name));
             return Ok(1);
         }
-        None => println!("Gerade läuft kein Spiel aus dem Launcher."),
+        None => println!("{}", pick("Gerade läuft kein Spiel aus dem Launcher.", "No game from this launcher is running right now.")),
     }
     Ok(0)
+}
+
+fn still_open(name: &str) -> String {
+    t!(
+        "  · noch offen: {name} – vielleicht fragt das Programm nach dem Speichern.",
+        "  · still open: {name} – the program may be asking whether to save."
+    )
 }
 
 fn cmd_stop(id: Option<&str>, force: bool) -> Result<i32, String> {
@@ -292,7 +345,7 @@ fn cmd_stop(id: Option<&str>, force: bool) -> Result<i32, String> {
         .filter(|r| id.is_none_or(|id| r.is(id)))
         .collect();
     if targets.is_empty() {
-        println!("Nichts zu beenden.");
+        println!("{}", pick("Nichts zu beenden.", "Nothing to close."));
         return Ok(0);
     }
     let mut open = 0;
@@ -301,13 +354,13 @@ fn cmd_stop(id: Option<&str>, force: bool) -> Result<i32, String> {
             runner::kill_scope(&r.dir);
         } else if !runner::close_scope(&r.dir) {
             open += 1;
-            println!("  · noch offen: {} – vielleicht fragt das Programm nach dem Speichern.", r.unit);
+            println!("{}", still_open(&r.unit));
             continue;
         }
-        println!("  ✔ beendet: {}", r.unit);
+        println!("  ✔ {}", t!("beendet: {}", "closed: {}", r.unit));
     }
     if open > 0 {
-        println!("\nSofort beenden, ohne zu speichern: tidyplay stop --force");
+        println!("\n{}: tidyplay stop --force", pick("Sofort beenden, ohne zu speichern", "Quit immediately without saving"));
     }
     Ok(if open > 0 { 1 } else { 0 })
 }
@@ -330,10 +383,16 @@ fn prefix_ids() -> Vec<String> {
 fn cmd_list() -> Result<i32, String> {
     let ids = prefix_ids();
     if ids.is_empty() {
-        println!("Noch keine Spiele. Starte eine .exe mit `tidyplay <datei.exe>` oder per Doppelklick.");
+        println!(
+            "{}",
+            pick(
+                "Noch keine Spiele. Starte eine .exe mit `tidyplay <datei.exe>` oder per Doppelklick.",
+                "No games yet. Start an .exe with `tidyplay <file.exe>` or by double-clicking it.",
+            )
+        );
         return Ok(0);
     }
-    println!("{:<45} {:>10}  Startmenü", "ID", "Größe");
+    println!("{:<45} {:>10}  {}", "ID", pick("Größe", "Size"), pick("Startmenü", "Start menu"));
     let mut total = 0;
     for id in ids {
         let size = paths::dir_size(&paths::prefixes().join(&id));
@@ -342,7 +401,7 @@ fn cmd_list() -> Result<i32, String> {
         let names = if names.is_empty() { "–".to_string() } else { names.join(", ") };
         println!("{:<45} {:>10}  {}", id, paths::human_bytes(size), names);
     }
-    println!("\nGesamt: {}", paths::human_bytes(total));
+    println!("\n{}: {}", pick("Gesamt", "Total"), paths::human_bytes(total));
     Ok(0)
 }
 
@@ -350,7 +409,7 @@ fn cmd_add(exe: &Path, name: Option<&str>) -> Result<i32, String> {
     let game = Game::resolve(exe).map_err(|e| e.to_string())?;
     let name = name.map(str::to_string).unwrap_or_else(|| entry_name(&game));
     let path = install::create_entry(&game.id, &name, &game.exe).map_err(|e| e.to_string())?;
-    println!("✔ „{name}“ ist im Startmenü ({})", path.display());
+    println!("✔ {} ({})", t!("„{name}“ ist im Startmenü", "“{name}” is in the start menu"), path.display());
     Ok(0)
 }
 
@@ -362,7 +421,7 @@ fn resolve_id(target: &str) -> Result<String, String> {
     if paths::is_safe_id(target) && paths::prefixes().join(target).is_dir() {
         return Ok(target.to_string());
     }
-    Err(format!("Kein Spiel „{target}“ gefunden. `tidyplay list` zeigt alle IDs."))
+    Err(game::not_found(target))
 }
 
 fn cmd_config(target: &str) -> Result<i32, String> {
@@ -370,7 +429,7 @@ fn cmd_config(target: &str) -> Result<i32, String> {
     let path = config::game_config_path(&id);
     if !path.exists() {
         std::fs::create_dir_all(paths::game_configs()).map_err(|e| e.to_string())?;
-        std::fs::write(&path, config::TEMPLATE).map_err(|e| e.to_string())?;
+        std::fs::write(&path, config::template()).map_err(|e| e.to_string())?;
     }
     println!("{}", path.display());
     if paths::which("xdg-open").is_some() {
@@ -384,29 +443,36 @@ fn cmd_remove(target: &str) -> Result<i32, String> {
     let prefix = paths::prefixes().join(&id);
     let entries = install::entries_of(&id);
     println!(
-        "Lösche „{id}“ ({}): Prefix inkl. installierter Spiele und Spielstände darin, {} Startmenü-Eintrag/Einträge.",
-        paths::human_bytes(paths::dir_size(&prefix)),
-        entries.len()
+        "{}",
+        t!(
+            "Lösche „{id}“ ({}): Prefix inkl. installierter Spiele und Spielstände darin, {} Startmenü-Eintrag/Einträge.",
+            "Deleting “{id}” ({}): the prefix including installed games and saves in it, and {} start menu entry/entries.",
+            paths::human_bytes(paths::dir_size(&prefix)),
+            entries.len()
+        )
     );
-    print!("Wirklich löschen? [j/N] ");
+    print!("{} ", pick("Wirklich löschen? [j/N]", "Really delete? [y/N]"));
     io::stdout().flush().ok();
     let mut answer = String::new();
     io::stdin().read_line(&mut answer).ok();
     if !matches!(answer.trim().to_lowercase().as_str(), "j" | "ja" | "y" | "yes") {
-        println!("Abgebrochen.");
+        println!("{}", pick("Abgebrochen.", "Cancelled."));
         return Ok(0);
     }
 
     ensure_stopped(&id)?;
     delete_game(&id, false)?;
-    println!("✔ gelöscht");
+    println!("✔ {}", pick("gelöscht", "deleted"));
     Ok(0)
 }
 
 /// Ein laufendes Spiel zu löschen würde Spielstände zerreißen.
 fn ensure_stopped(id: &str) -> Result<(), String> {
     if runner::running().iter().any(|r| r.is(id)) {
-        return Err("Das Programm läuft gerade. Beende es zuerst und versuche es dann noch einmal.".into());
+        return Err(t!(
+            "Das Programm läuft gerade. Beende es zuerst und versuche es dann noch einmal.",
+            "The program is running right now. Close it first, then try again."
+        ));
     }
     Ok(())
 }
@@ -419,26 +485,36 @@ fn cmd_uninstall(target: &str) -> Result<i32, String> {
     let names: Vec<String> = install::entries_of(&id).iter().map(|e| desktop_name(e)).collect();
     let name = names.first().cloned().unwrap_or_else(|| id.clone());
 
-    let mut text = format!("Belegt {}.", paths::human_bytes(paths::dir_size(&prefix)));
+    let mut text = t!("Belegt {}.", "Uses {}.", paths::human_bytes(paths::dir_size(&prefix)));
     if names.len() > 1 {
-        text.push_str(&format!(" Diese Programme gehören zusammen und werden alle entfernt: {}.", names.join(", ")));
+        text.push_str(&t!(
+            " Diese Programme gehören zusammen und werden alle entfernt: {}.",
+            " These programs belong together and will all be removed: {}.",
+            names.join(", ")
+        ));
     }
     if launchers::has_launcher(&prefix) {
-        text.push_str(" Auch alle Spiele, die du darüber installiert hast, werden gelöscht.");
+        text.push_str(pick(
+            " Auch alle Spiele, die du darüber installiert hast, werden gelöscht.",
+            " All games you installed through it will be deleted too.",
+        ));
     }
     let title = if names.len() > 1 { names.join(", ") } else { name };
 
     let Some(answer) = ui::confirm_uninstall(&title, &text) else {
-        return Err(format!("Dafür fehlt die Oberfläche tidyplay-ui. Im Terminal geht es mit: tidyplay remove {id}"));
+        return Err(t!(
+            "Dafür fehlt die Oberfläche tidyplay-ui. Im Terminal geht es mit: tidyplay remove {id}",
+            "This needs tidyplay-ui, which is not installed. In the terminal you can use: tidyplay remove {id}"
+        ));
     };
     let Some(keep) = answer else { return Ok(0) };
     ensure_stopped(&id)?; // könnte inzwischen gestartet worden sein
     let saves = delete_game(&id, keep)?;
     let text = match saves {
-        Some(dir) => format!("Die Spielstände und Einstellungen liegen in {}", dir.display()),
-        None => "Alle zugehörigen Dateien wurden gelöscht.".into(),
+        Some(dir) => t!("Die Spielstände und Einstellungen liegen in {}", "Your saves and settings are in {}", dir.display()),
+        None => t!("Alle zugehörigen Dateien wurden gelöscht.", "All of its files were deleted."),
     };
-    let title = format!("„{title}“ wurde deinstalliert");
+    let title = t!("„{title}“ wurde deinstalliert", "“{title}” was uninstalled");
     ui::error(&title, &text, None);
     notify::info(&title, &text);
     Ok(0)
@@ -448,7 +524,7 @@ fn cmd_uninstall(target: &str) -> Result<i32, String> {
 /// (Dokumente, gespeicherte Spiele, AppData) vorher nach `saves/` – der Pfad kommt zurück.
 fn delete_game(id: &str, keep_saves: bool) -> Result<Option<PathBuf>, String> {
     if !paths::is_safe_id(id) {
-        return Err(format!("Ungültige Spiel-ID: {id}"));
+        return Err(t!("Ungültige Spiel-ID: {id}", "Invalid game ID: {id}"));
     }
     let prefix = paths::prefixes().join(id);
     let users = prefix.join("drive_c/users");
@@ -461,11 +537,12 @@ fn delete_game(id: &str, keep_saves: bool) -> Result<Option<PathBuf>, String> {
             .unwrap_or_default();
         // Klappt das nicht, wird auch nichts gelöscht.
         std::fs::rename(&users, &target)
-            .map_err(|e| format!("Spielstände konnten nicht gesichert werden, es wurde nichts gelöscht: {e}"))?;
+            .map_err(|e| t!("Spielstände konnten nicht gesichert werden, es wurde nichts gelöscht: {e}", "The saves could not be backed up, so nothing was deleted: {e}"))?;
         saved = Some(target);
     }
     // Erst der Prefix: Scheitert das, bleibt der Startmenü-Eintrag für einen neuen Versuch.
-    std::fs::remove_dir_all(&prefix).map_err(|e| format!("Der Spielordner konnte nicht vollständig gelöscht werden: {e}"))?;
+    std::fs::remove_dir_all(&prefix)
+        .map_err(|e| t!("Der Spielordner konnte nicht vollständig gelöscht werden: {e}", "The game folder could not be deleted completely: {e}"))?;
 
     let mut to_delete = install::entries_of(id);
     to_delete.push(config::game_config_path(id));

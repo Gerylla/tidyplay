@@ -10,6 +10,7 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::lang::t;
 use crate::paths;
 
 #[derive(Debug, Clone)]
@@ -21,15 +22,19 @@ pub struct Game {
     pub name: String,
 }
 
+pub fn not_found(id: &str) -> String {
+    t!("Kein Spiel „{id}“ gefunden. `tidyplay list` zeigt alle IDs.", "No game “{id}” found. `tidyplay list` shows all IDs.")
+}
+
 impl Game {
     pub fn resolve(exe: &Path) -> io::Result<Game> {
         let exe = exe.canonicalize().map_err(|e| {
-            io::Error::new(e.kind(), format!("{} nicht gefunden: {e}", exe.display()))
+            io::Error::new(e.kind(), t!("{} nicht gefunden: {e}", "{} not found: {e}", exe.display()))
         })?;
         if !exe.is_file() {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidInput,
-                format!("{} ist keine Datei", exe.display()),
+                t!("{} ist keine Datei", "{} is not a file", exe.display()),
             ));
         }
 
@@ -79,7 +84,7 @@ impl Game {
         if !paths::is_safe_id(id) || !prefix.is_dir() {
             return Err(io::Error::new(
                 io::ErrorKind::NotFound,
-                format!("Kein Spiel „{id}“ gefunden. `tidyplay list` zeigt alle IDs."),
+                not_found(id),
             ));
         }
         Ok(Game { id: id.to_string(), prefix, ..Game::resolve(exe)? })

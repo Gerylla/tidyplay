@@ -7,7 +7,7 @@
 tidyplay runs Windows games **and other Windows programs** on Linux. Double-click an installer or an `.exe`, use it, and when you quit, every leftover Wine process is gone.
 
 <p align="center">
-  <img src="docs/screenshots/tray.png" alt="Tray menu showing World of Warcraft and Battle.net with separate memory use">
+  <img src="docs/screenshots/en/tray.png" alt="Tray menu showing World of Warcraft and Battle.net with separate memory use">
 </p>
 
 It uses Proton through [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) and takes care of everything around it:
@@ -19,13 +19,14 @@ It uses Proton through [umu-launcher](https://github.com/Open-Wine-Components/um
 - **Start window**, so you see that something is happening.
 - **Tray icon while something runs**: play time, memory, quit. Start a game from a launcher such as Battle.net and the icon switches to that game, shows both separately, and can quit just the game.
 - **Uninstall with a right-click** in the start menu, and keep your saves if you like.
+- **Speaks English and German.** It follows your system language.
 - **No background process.** No game running means no tidyplay running.
 
 | Double-click to install | See that it is starting | Right-click to uninstall |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/ask.png" alt="Window asking whether to install a program" width="300"> | <img src="docs/screenshots/splash.png" alt="Start window with progress bar" width="300"> | <img src="docs/screenshots/uninstall.png" alt="Start menu entry with an uninstall option" width="300"> |
+| <img src="docs/screenshots/en/ask.png" alt="Window asking whether to install a program" width="300"> | <img src="docs/screenshots/en/splash.png" alt="Start window with progress bar" width="300"> | <img src="docs/screenshots/en/uninstall.png" alt="Start menu entry with an uninstall option" width="300"> |
 
-> **Early version.** Developed and tested on CachyOS with KDE Plasma. Building also works on Fedora 44. The commands for the other systems below are untested, so please open an issue if something is missing. The interface is currently in German only.
+> **Early version.** Developed and tested on CachyOS with KDE Plasma. Building also works on Fedora 44. The commands for the other systems below are untested, so please open an issue if something is missing.
 
 ## Install
 
@@ -108,7 +109,9 @@ cargo build --release
 - Games that block Proton, for example through kernel anti-cheat, will not work here either. See [ProtonDB](https://www.protondb.com).
 - On GNOME, the tray icon needs an AppIndicator extension.
 
-Settings, file locations and how the cleanup works are described in the [German README](README.de.md).
+To choose the language yourself, put `language = "en"` or `language = "de"` in `~/.config/tidyplay/config.toml`. Start menu entries always follow the system language.
+
+All other settings, file locations and how the cleanup works are described in the [German README](README.de.md).
 
 ## License
 

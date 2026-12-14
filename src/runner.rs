@@ -20,6 +20,7 @@ use std::time::{Duration, Instant};
 
 use crate::config::Settings;
 use crate::game::Game;
+use crate::lang::{pick, t};
 use crate::ui::Helper;
 use crate::windows::Windows;
 use crate::{explain, install, launchers, notify, paths, proton};
@@ -292,20 +293,24 @@ fn exe_in_prefix(pid: i32, prefix: &Path) -> Option<PathBuf> {
     Some(prefix.join("drive_c").join(rel)).filter(|p| p.is_file())
 }
 
+fn running_for(since: Instant) -> String {
+    t!("Läuft seit {}", "Running for {}", paths::human_duration(since.elapsed()))
+}
+
 /// Zustand für das Symbol: Titel, Laufzeit, RAM, Spielname, Icon – durch Tabs getrennt.
 fn tray_line(game: &Game, started: Instant, memory: u64, playing: Option<(&LauncherGame, &CurrentGame)>) -> String {
     let fields = match playing {
         Some((p, c)) => [
-            format!("{} (über {})", c.name, p.launcher),
-            format!("Läuft seit {}", paths::human_duration(c.since.elapsed())),
+            t!("{} (über {})", "{} (via {})", c.name, p.launcher),
+            running_for(c.since),
             p.memory_text(&c.name),
             c.name.clone(),
             c.icon.as_ref().map(|i| i.to_string_lossy().into_owned()).unwrap_or_default(),
         ],
         None => [
             game.name.clone(),
-            format!("Läuft seit {}", paths::human_duration(started.elapsed())),
-            format!("RAM {}", paths::human_bytes(memory)),
+            running_for(started),
+            t!("RAM {}", "Memory {}", paths::human_bytes(memory)),
             String::new(),
             String::new(),
         ],
@@ -355,7 +360,7 @@ pub fn run(game: &Game, settings: &Settings, extra_args: &[String]) -> io::Resul
     let umu = paths::which("umu-run").ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::NotFound,
-            "umu-run fehlt. Installieren mit: sudo pacman -S umu-launcher",
+            pick("umu-run fehlt. Installieren mit: sudo pacman -S umu-launcher", "umu-run is missing. Install it with: sudo pacman -S umu-launcher"),
         )
     })?;
 
@@ -509,7 +514,7 @@ pub fn run(game: &Game, settings: &Settings, extra_args: &[String]) -> io::Resul
     let cleaned = leftovers.len();
     if cleaned > 0 {
         let names: Vec<String> = leftovers.iter().map(|p| comm_of(*p)).collect();
-        eprintln!("tidyplay: räume {cleaned} Reste auf: {}", names.join(", "));
+        eprintln!("tidyplay: {}", t!("räume {cleaned} Reste auf: {}", "cleaning up {cleaned} leftovers: {}", names.join(", ")));
         tracker.kill_all();
         let deadline = Instant::now() + Duration::from_secs(3);
         while Instant::now() < deadline && !tracker.pids().is_empty() {
@@ -517,8 +522,11 @@ pub fn run(game: &Game, settings: &Settings, extra_args: &[String]) -> io::Resul
         }
         if !tracker.pids().is_empty() {
             notify::warn(
-                "Nicht alles beendet",
-                "Einige Prozesse ließen sich nicht beenden. `tidyplay status` zeigt Details.",
+                pick("Nicht alles beendet", "Not everything was closed"),
+                pick(
+                    "Einige Prozesse ließen sich nicht beenden. `tidyplay status` zeigt Details.",
+                    "Some processes could not be stopped. `tidyplay status` shows details.",
+                ),
             );
         }
     }

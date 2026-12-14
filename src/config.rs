@@ -10,6 +10,7 @@ use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use crate::lang::{pick, t};
 use crate::paths;
 
 #[derive(Debug, Default, Clone, Deserialize)]
@@ -38,6 +39,10 @@ pub struct Settings {
     /// Weitere Prozessnamen, die nach dem Spiel mit aufgeräumt werden dürfen
     /// (z.B. "EpicGamesLaunch" – Launcher, die sonst im Tray weiterlaufen).
     pub cleanup_also: Vec<String>,
+    /// Sprache "de" oder "en", nur in config.toml (Standard: wie das System).
+    /// Ausgewertet in lang.rs, hier nur aufgeführt, damit der Eintrag erlaubt ist.
+    #[allow(dead_code)]
+    pub language: Option<String>,
 }
 
 impl Settings {
@@ -100,8 +105,8 @@ fn load_file(path: &Path) -> Settings {
         Ok(s) => s,
         Err(err) => {
             crate::notify::warn(
-                "Einstellungen fehlerhaft",
-                &format!("{} wird ignoriert:\n{err}", path.display()),
+                pick("Einstellungen fehlerhaft", "Invalid settings"),
+                &t!("{} wird ignoriert:\n{err}", "{} is being ignored:\n{err}", path.display()),
             );
             Settings::default()
         }
@@ -121,7 +126,42 @@ pub fn game_config_path(game_id: &str) -> std::path::PathBuf {
 
 /// Vorlage für `tidyplay config <spiel>` – alles auskommentiert, also wirkungslos,
 /// bis man eine Zeile aktiviert.
-pub const TEMPLATE: &str = r#"# Einstellungen nur für dieses Spiel.
+pub fn template() -> &'static str {
+    pick(TEMPLATE_DE, TEMPLATE_EN)
+}
+
+const TEMPLATE_EN: &str = r#"# Settings for this game only.
+# Everything is optional – remove the '#' in front of a line to enable it.
+
+# Proton version: folder name, full path or "GE-Proton" (downloads automatically).
+# proton = "proton-cachyos"
+
+# umu ID for game-specific fixes (see https://umu.openwinecomponents.org).
+# umu_id = "umu-1091500"
+# store = "gog"
+
+# Launch options for the game.
+# args = ["-skipintro"]
+
+# MangoHud overlay (FPS, frame times, memory).
+# mangohud = true
+
+# GameMode / NTSync – on by default when available.
+# gamemode = false
+# ntsync = false
+
+# Soft memory limit: above it the game is slowed down instead of freezing the PC.
+# memory_high = "12G"
+
+# Launchers that should also be closed after the game.
+# cleanup_also = ["EpicGamesLaunch"]
+
+# Your own environment variables.
+# [env]
+# DXVK_HUD = "fps"
+"#;
+
+const TEMPLATE_DE: &str = r#"# Einstellungen nur für dieses Spiel.
 # Alles ist optional – entferne das '#' vor einer Zeile, um sie zu aktivieren.
 
 # Proton-Version: Ordnername, voller Pfad oder "GE-Proton" (lädt automatisch).

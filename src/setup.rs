@@ -11,6 +11,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+use crate::lang::{pick, t};
 use crate::{install, paths, proton, runner};
 
 const MIME_TYPES: &[&str] = &[
@@ -29,7 +30,7 @@ pub fn install_location() -> PathBuf {
 }
 
 pub fn setup() -> io::Result<()> {
-    println!("tidyplay wird eingerichtet …\n");
+    println!("{}\n", pick("tidyplay wird eingerichtet …", "Setting up tidyplay …"));
 
     // 1. Sich selbst an einen festen Ort kopieren
     let target = install_location();
@@ -40,9 +41,9 @@ pub fn setup() -> io::Result<()> {
         let tmp = target.with_extension("new");
         fs::copy(&current, &tmp)?;
         fs::rename(&tmp, &target)?;
-        println!("  ✔ installiert nach {}", target.display());
+        println!("  ✔ {}", t!("installiert nach {}", "installed to {}", target.display()));
     } else {
-        println!("  ✔ liegt bereits in {}", target.display());
+        println!("  ✔ {}", t!("liegt bereits in {}", "already in {}", target.display()));
     }
 
     // Optionale Oberfläche, falls mitgebaut
@@ -52,15 +53,17 @@ pub fn setup() -> io::Result<()> {
         let tmp = ui_target.with_extension("new");
         fs::copy(&ui, &tmp)?;
         fs::rename(&tmp, &ui_target)?;
-        println!("  ✔ Oberfläche installiert nach {}", ui_target.display());
+        println!("  ✔ {}", t!("Oberfläche installiert nach {}", "windows and tray icon installed to {}", ui_target.display()));
     }
 
     // 2. Als Standardprogramm für .exe registrieren
     let handler = format!(
         "[Desktop Entry]\n\
          Type=Application\n\
-         Name=Windows-Programm starten (tidyplay)\n\
-         Comment=Startet Windows-Spiele und -Installer sauber über Proton\n\
+         Name=Run Windows program (tidyplay)\n\
+         Name[de]=Windows-Programm starten (tidyplay)\n\
+         Comment=Runs Windows games and installers cleanly through Proton\n\
+         Comment[de]=Startet Windows-Spiele und -Installer sauber über Proton\n\
          Exec=\"{}\" open %f\n\
          Icon=applications-games\n\
          Terminal=false\n\
@@ -84,12 +87,24 @@ pub fn setup() -> io::Result<()> {
             .map(|s| s.success())
             .unwrap_or(false);
         if ok {
-            println!("  ✔ Doppelklick auf .exe startet jetzt tidyplay");
+            println!("  ✔ {}", pick("Doppelklick auf .exe startet jetzt tidyplay", "double-clicking an .exe now starts tidyplay"));
         } else {
-            println!("  ⚠ Konnte tidyplay nicht als Standard für .exe setzen (xdg-mime meldete einen Fehler)");
+            println!(
+                "  ⚠ {}",
+                pick(
+                    "Konnte tidyplay nicht als Standard für .exe setzen (xdg-mime meldete einen Fehler)",
+                    "could not make tidyplay the default for .exe files (xdg-mime reported an error)",
+                )
+            );
         }
     } else {
-        println!("  ⚠ xdg-mime fehlt – Doppelklick-Zuordnung bitte im Dateimanager setzen");
+        println!(
+            "  ⚠ {}",
+            pick(
+                "xdg-mime fehlt – Doppelklick-Zuordnung bitte im Dateimanager setzen",
+                "xdg-mime is missing – please set the default program for .exe files in your file manager",
+            )
+        );
     }
 
     for dir in [paths::prefixes(), paths::logs(), paths::game_configs(), paths::icons()] {
@@ -99,7 +114,7 @@ pub fn setup() -> io::Result<()> {
     let upgraded = install::upgrade_entries();
     if upgraded > 0 {
         install::refresh_desktop_database();
-        println!("  ✔ „Deinstallieren“ bei {upgraded} Startmenü-Einträgen ergänzt");
+        println!("  ✔ {}", t!("{upgraded} Startmenü-Einträge aktualisiert", "{upgraded} start menu entries updated"));
     }
 
     println!();
@@ -110,9 +125,14 @@ pub fn setup() -> io::Result<()> {
         .unwrap_or(false);
     if !in_path {
         println!(
-            "\nHinweis: {} ist nicht im PATH. Für das Terminal z.B. in ~/.bashrc bzw. config.fish ergänzen.\n\
-             Doppelklick und Startmenü funktionieren auch ohne.",
-            target.parent().unwrap().display()
+            "\n{}",
+            t!(
+                "Hinweis: {} ist nicht im PATH. Für das Terminal z.B. in ~/.bashrc bzw. config.fish ergänzen.\n\
+                 Doppelklick und Startmenü funktionieren auch ohne.",
+                "Note: {} is not in your PATH. To use tidyplay in the terminal, add it in ~/.bashrc or config.fish.\n\
+                 Double-clicking and the start menu work without it.",
+                target.parent().unwrap().display()
+            )
         );
     }
     Ok(())
@@ -137,47 +157,47 @@ fn hint(ok: bool, good: &str, bad: &str) {
 
 /// Prüft das System und erklärt, was fehlt. Gibt `true` zurück, wenn Spiele starten können.
 pub fn doctor() -> bool {
-    println!("Systemcheck:");
+    println!("{}:", pick("Systemcheck", "System check"));
     let umu = check(
         paths::which("umu-run").is_some(),
-        "umu-launcher gefunden",
-        "umu-launcher fehlt → sudo pacman -S umu-launcher",
+        pick("umu-launcher gefunden", "umu-launcher found"),
+        pick("umu-launcher fehlt → sudo pacman -S umu-launcher", "umu-launcher is missing → sudo pacman -S umu-launcher"),
     );
     check(
         runner::scope_available(),
-        "systemd-Scopes verfügbar – Reste werden garantiert aufgeräumt",
-        "systemd --user nicht nutzbar – Fallback-Aufräumen (weniger gründlich)",
+        pick("systemd-Scopes verfügbar – Reste werden garantiert aufgeräumt", "systemd scopes available – leftovers are guaranteed to be cleaned up"),
+        pick("systemd --user nicht nutzbar – Fallback-Aufräumen (weniger gründlich)", "systemd --user not usable – using fallback cleanup (less thorough)"),
     );
     check(
         Path::new("/sys/fs/cgroup/cgroup.controllers").exists(),
-        "cgroup v2 aktiv – RAM wird exakt gemessen",
-        "kein cgroup v2 – RAM-Messung nur geschätzt",
+        pick("cgroup v2 aktiv – RAM wird exakt gemessen", "cgroup v2 active – memory is measured exactly"),
+        pick("kein cgroup v2 – RAM-Messung nur geschätzt", "no cgroup v2 – memory use is only estimated"),
     );
 
     match proton::resolve(None) {
         Some(p) => println!("  ✔ Proton: {}", Path::new(&p).file_name().unwrap_or_default().to_string_lossy()),
-        None => println!("  ✔ Proton: UMU-Proton (wird beim ersten Start automatisch geladen)"),
+        None => println!("  ✔ Proton: UMU-Proton ({})", pick("wird beim ersten Start automatisch geladen", "downloaded automatically on first start")),
     }
 
     hint(
         Path::new("/dev/ntsync").exists(),
-        "NTSync verfügbar – wird automatisch genutzt",
-        "NTSync nicht verfügbar (optional, braucht Kernel ≥ 6.14 und das Modul ntsync)",
+        pick("NTSync verfügbar – wird automatisch genutzt", "NTSync available – used automatically"),
+        pick("NTSync nicht verfügbar (optional, braucht Kernel ≥ 6.14 und das Modul ntsync)", "NTSync not available (optional, needs kernel ≥ 6.14 and the ntsync module)"),
     );
     hint(
         paths::which("gamemoderun").is_some(),
-        "GameMode gefunden – wird automatisch genutzt",
-        "GameMode nicht installiert (optional: sudo pacman -S gamemode)",
+        pick("GameMode gefunden – wird automatisch genutzt", "GameMode found – used automatically"),
+        pick("GameMode nicht installiert (optional: sudo pacman -S gamemode)", "GameMode not installed (optional: sudo pacman -S gamemode)"),
     );
     hint(
         paths::which("mangohud").is_some(),
-        "MangoHud gefunden – per Einstellung zuschaltbar",
-        "MangoHud nicht installiert (optional: sudo pacman -S mangohud)",
+        pick("MangoHud gefunden – per Einstellung zuschaltbar", "MangoHud found – can be enabled in the settings"),
+        pick("MangoHud nicht installiert (optional: sudo pacman -S mangohud)", "MangoHud not installed (optional: sudo pacman -S mangohud)"),
     );
     hint(
         paths::which("notify-send").is_some(),
-        "Desktop-Benachrichtigungen aktiv",
-        "notify-send fehlt – keine Benachrichtigungen (optional: sudo pacman -S libnotify)",
+        pick("Desktop-Benachrichtigungen aktiv", "desktop notifications active"),
+        pick("notify-send fehlt – keine Benachrichtigungen (optional: sudo pacman -S libnotify)", "notify-send is missing – no notifications (optional: sudo pacman -S libnotify)"),
     );
     umu
 }

@@ -5,7 +5,7 @@
 Windows-Spiele **und andere Windows-Programme** unter Linux starten – schlank, ohne Launcher-Oberfläche und **ohne Reste im RAM**.
 
 <p align="center">
-  <img src="docs/screenshots/tray.png" alt="Menü in der Kontrollleiste mit World of Warcraft und Battle.net, RAM getrennt angezeigt">
+  <img src="docs/screenshots/de/tray.png" alt="Menü in der Kontrollleiste mit World of Warcraft und Battle.net, RAM getrennt angezeigt">
 </p>
 
 tidyplay nutzt Proton (über [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher)) als Motor, kümmert sich aber selbst um alles drumherum:
@@ -18,12 +18,13 @@ tidyplay nutzt Proton (über [umu-launcher](https://github.com/Open-Wine-Compone
 - **RAM-Statistik** nach jedem Spiel: Spielzeit, RAM-Spitze, aufgeräumte Reste.
 - **Startfenster:** zeigt sofort, dass etwas passiert, und verschwindet, sobald das Spiel da ist.
 - **Symbol in der Kontrollleiste**, solange ein Programm läuft: Laufzeit, RAM, Beenden. Startest du ein Spiel aus einem Launcher wie Battle.net, zeigt es das Spiel, beide RAM-Werte einzeln und kann nur das Spiel beenden.
+- **Deutsch und Englisch:** richtet sich nach der Systemsprache.
 - **Kein Hintergrundprozess:** Läuft kein Spiel, läuft auch tidyplay nicht.
 - Automatisch an, wenn verfügbar: **proton-cachyos**, **NTSync**, **GameMode**.
 
 | Doppelklick zum Installieren | Sehen, dass es startet | Rechtsklick zum Deinstallieren |
 |:---:|:---:|:---:|
-| <img src="docs/screenshots/ask.png" alt="Frage, ob ein Programm installiert werden soll" width="300"> | <img src="docs/screenshots/splash.png" alt="Startfenster mit Fortschrittsbalken" width="300"> | <img src="docs/screenshots/uninstall.png" alt="Startmenü-Eintrag mit Deinstallieren" width="300"> |
+| <img src="docs/screenshots/de/ask.png" alt="Frage, ob ein Programm installiert werden soll" width="300"> | <img src="docs/screenshots/de/splash.png" alt="Startfenster mit Fortschrittsbalken" width="300"> | <img src="docs/screenshots/de/uninstall.png" alt="Startmenü-Eintrag mit Deinstallieren" width="300"> |
 
 ## Installation
 
@@ -126,6 +127,8 @@ cleanup_also = ["Dienst.exe"]  # weitere Hilfsdienste, die nicht als laufendes S
 [env]
 DXVK_HUD = "fps"
 ```
+
+Die Sprache lässt sich mit `language = "de"` oder `language = "en"` festlegen, nur in der `config.toml`. Einträge im Startmenü richten sich immer nach dem System.
 
 ## Dateien
 

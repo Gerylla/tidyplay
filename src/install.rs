@@ -12,6 +12,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use crate::lang::{pick, t};
 use crate::game::{Game, slug};
 use crate::{notify, paths, pe};
 
@@ -210,8 +211,11 @@ pub fn register_new(game: &Game, before: &HashSet<PathBuf>) {
             continue; // Update eines bekannten Spiels – nichts zu tun
         }
         match create_entry(&game.id, &root, &main) {
-            Ok(_) => notify::info("Spiel installiert", &format!("„{root}“ ist jetzt im Startmenü.")),
-            Err(e) => notify::warn("Startmenü-Eintrag fehlgeschlagen", &e.to_string()),
+            Ok(_) => notify::info(
+                pick("Installation fertig", "Installation finished"),
+                &t!("„{root}“ ist jetzt im Startmenü.", "“{root}” is now in the start menu."),
+            ),
+            Err(e) => notify::warn(pick("Startmenü-Eintrag fehlgeschlagen", "Could not create start menu entry"), &e.to_string()),
         }
     }
 }
@@ -227,6 +231,15 @@ pub fn looks_like_installer(exe: &Path) -> bool {
         || exe.extension().map(lower).as_deref() == Some("msi")
 }
 
+/// Das Startmenü sucht sich daraus selbst die Systemsprache aus.
+const COMMENT: &str = "Comment=Windows program (started with tidyplay)\nComment[de]=Windows-Programm (gestartet über tidyplay)";
+const UNINSTALL: &str = "Name=Uninstall …\nName[de]=Deinstallieren …";
+/// Einträge bis 0.3: nur deutsch bzw. für andere Sprachen falsch herum.
+const OUTDATED: &[(&str, &str)] = &[
+    ("Comment=Windows-Spiel (gestartet über tidyplay)", COMMENT),
+    ("Name=Deinstallieren …\nName[en]=Uninstall …", UNINSTALL),
+];
+
 /// Legt einen .desktop-Eintrag an, der das Spiel über tidyplay startet.
 pub fn create_entry(game_id: &str, name: &str, exe: &Path) -> io::Result<PathBuf> {
     let tidyplay = installed_binary();
@@ -239,7 +252,7 @@ pub fn create_entry(game_id: &str, name: &str, exe: &Path) -> io::Result<PathBuf
         "[Desktop Entry]\n\
          Type=Application\n\
          Name={name}\n\
-         Comment=Windows-Spiel (gestartet über tidyplay)\n\
+         {COMMENT}\n\
          Exec={tidyplay} run {exe}\n\
          Path={path}\n\
          Icon={icon}\n\
@@ -268,8 +281,7 @@ fn uninstall_action(tidyplay: &Path, game_id: &str) -> String {
         "Actions=uninstall;\n\
          \n\
          [Desktop Action uninstall]\n\
-         Name=Deinstallieren …\n\
-         Name[en]=Uninstall …\n\
+         {UNINSTALL}\n\
          Icon=edit-delete\n\
          Exec={} uninstall {}\n",
         exec_arg(&tidyplay.to_string_lossy()),
@@ -277,8 +289,8 @@ fn uninstall_action(tidyplay: &Path, game_id: &str) -> String {
     )
 }
 
-/// Ergänzt "Deinstallieren" bei Einträgen älterer tidyplay-Versionen. Alles andere
-/// darin bleibt, wie es ist. Gibt die Anzahl der geänderten Einträge zurück.
+/// Bringt Einträge älterer tidyplay-Versionen auf Stand: "Deinstallieren" und beide
+/// Sprachen. Alles andere darin bleibt, wie es ist. Gibt die Anzahl der geänderten Einträge zurück.
 pub fn upgrade_entries() -> usize {
     let tidyplay = installed_binary();
     let Ok(entries) = fs::read_dir(paths::applications()) else { return 0 };
@@ -290,12 +302,12 @@ pub fn upgrade_entries() -> usize {
         }
         let Ok(text) = fs::read_to_string(&path) else { continue };
         let Some(id) = text.lines().find_map(|l| l.strip_prefix("X-Tidyplay-Id=")) else { continue };
+        let mut updated = OUTDATED.iter().fold(text.clone(), |t, (old, new)| t.replace(old, new));
         // Eigene Abschnitte des Nutzers nicht durcheinanderbringen
-        if text.contains("\nActions=") || text.matches("\n[").count() > 0 {
-            continue;
+        if !text.contains("\nActions=") && !text.contains("\n[") {
+            updated = format!("{}\n{}", updated.trim_end(), uninstall_action(&tidyplay, id));
         }
-        let updated = format!("{}\n{}", text.trim_end(), uninstall_action(&tidyplay, id));
-        if fs::write(&path, updated).is_ok() {
+        if updated != text && fs::write(&path, updated).is_ok() {
             changed += 1;
         }
     }
