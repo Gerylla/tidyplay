@@ -4,32 +4,72 @@
 
 **Double-click, play, done. Nothing left running afterwards.**
 
-tidyplay runs Windows games on Linux. Double-click an installer or a game's `.exe`, play, and when you quit, every leftover Wine process is gone.
+tidyplay runs Windows games **and other Windows programs** on Linux. Double-click an installer or an `.exe`, use it, and when you quit, every leftover Wine process is gone.
 
 It uses Proton through [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) and takes care of everything around it:
 
-- **Double-click to install or play.** Installed games show up in your start menu with name and icon.
-- **One folder per game**, created automatically. Patches and DLCs can go into an existing game.
+- **Not just games.** Anything that runs under Proton works: launchers, learning software, small tools.
+- **Double-click to install or play.** Installed programs show up in your start menu with name and icon.
+- **One folder per program**, created automatically. Patches and DLCs can go into an existing game.
 - **Cleans up for real.** Each game runs in its own systemd scope. Whatever is left when you quit (`wineserver`, `services.exe`, launcher services) is ended.
 - **Start window**, so you see that something is happening.
-- **Tray icon while a game runs**: play time, memory, quit.
+- **Tray icon while something runs**: play time, memory, quit. Start a game from a launcher such as Battle.net and the icon switches to that game, shows both separately, and can quit just the game.
 - **Uninstall with a right-click** in the start menu, and keep your saves if you like.
 - **No background process.** No game running means no tidyplay running.
 
-> **Early version.** Developed and tested on CachyOS with KDE Plasma. Other distributions should work but are untested. The interface is currently in German only.
+> **Early version.** Developed and tested on CachyOS with KDE Plasma. Building also works on Fedora 44. The commands for the other systems below are untested, so please open an issue if something is missing. The interface is currently in German only.
 
 ## Install
 
-You need `umu-launcher`, a Rust toolchain and a C compiler. On Arch and CachyOS:
+**1. Install the requirements** for your system. tidyplay needs [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), the rest is for building it.
+
+### Arch, CachyOS, Manjaro, EndeavourOS
 
 ```sh
-sudo pacman -S umu-launcher rust gcc fontconfig
-sudo pacman -S gamemode mangohud     # optional
+sudo pacman -S --needed umu-launcher rust gcc fontconfig git
 ```
 
-Then, in the project folder:
+### Fedora
 
 ```sh
+sudo dnf install https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher-1.4.4.fc$(rpm -E %fedora).x86_64.rpm
+sudo dnf install cargo gcc fontconfig-devel git
+```
+
+### Ubuntu 26.04 and systems based on it
+
+```sh
+curl -fLO https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/python3-umu-launcher_1.4.4-1_amd64_ubuntu-resolute.deb
+curl -fLO https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher_1.4.4-1_all_ubuntu-resolute.deb
+sudo apt-get install ./python3-umu-launcher_*.deb ./umu-launcher_*.deb
+sudo apt-get install rustup gcc pkg-config libfontconfig-dev git
+rustup default stable
+```
+
+### Debian 13
+
+```sh
+curl -fLO https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/python3-umu-launcher_1.4.4-1_amd64_debian-13.deb
+curl -fLO https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher_1.4.4-1_all_debian-13.deb
+sudo apt-get install ./python3-umu-launcher_*.deb ./umu-launcher_*.deb
+sudo apt-get install rustup gcc pkg-config libfontconfig-dev git
+rustup default stable
+```
+
+### openSUSE Tumbleweed
+
+```sh
+sudo zypper addrepo https://download.opensuse.org/repositories/games/openSUSE_Tumbleweed/games.repo
+sudo zypper install umu-launcher cargo gcc fontconfig-devel git
+```
+
+Optional on every system: the packages `gamemode` and `mangohud`.
+
+**2. Build and set up tidyplay**, the same everywhere:
+
+```sh
+git clone https://github.com/Gerylla/tidyplay.git
+cd tidyplay
 cargo build --release
 ./target/release/tidyplay setup
 ```
@@ -45,6 +85,7 @@ cargo build --release
 | Install a patch or DLC | Double-click it and choose the second option, or `tidyplay run --in <id> patch.exe` |
 | See what is running | Tray icon, or `tidyplay status` |
 | Quit cleanly | Tray icon, or `tidyplay stop <id>` (without an id: everything) |
+| Quit the game but keep the launcher | Tray icon, or `tidyplay stop <id> --game` |
 | Quit immediately, without saving | `tidyplay stop <id> --force` |
 | List games and sizes | `tidyplay list` |
 | Settings for one game | `tidyplay config <id>` |
@@ -55,6 +96,7 @@ cargo build --release
 
 - **Not a sandbox.** Windows programs can access your files. Only open what you trust.
 - **Uninstalling deletes the whole game folder.** For a launcher such as Battle.net, that includes every game installed through it. "Keep saves" keeps documents, saved games and AppData, but not files a game stores in its own program folder.
+- **Not every program works.** Software that needs its own Windows drivers will not run, and large suites such as Microsoft Office or Adobe often cause trouble.
 - Games that block Proton, for example through kernel anti-cheat, will not work here either. See [ProtonDB](https://www.protondb.com).
 - On GNOME, the tray icon needs an AppIndicator extension.
 

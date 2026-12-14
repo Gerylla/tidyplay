@@ -12,23 +12,51 @@ use ksni::menu::{MenuItem, StandardItem};
 use crate::Args;
 
 struct Tray {
+    /// Angezeigter Titel, z.B. "World of Warcraft (über Battle.net)"
     name: String,
+    /// Spiel, das gerade aus einem Launcher läuft (sonst leer)
+    game: String,
     id: String,
     tidyplay: String,
     log: String,
-    status: String,
+    time: String,
+    memory: String,
     icon: Vec<ksni::Icon>,
+    icon_path: String,
+    own_icon: String,
+}
+
+#[derive(Clone, Copy)]
+enum Stop {
+    Game,
+    All,
+    Now,
 }
 
 impl Tray {
+    /// Neuer Stand von tidyplay: Titel, Laufzeit, RAM, Spiel, Icon – durch Tabs getrennt.
+    fn apply(&mut self, line: &str) {
+        let mut fields = line.split('\t').map(str::to_string);
+        let mut next = || fields.next().unwrap_or_default();
+        (self.name, self.time, self.memory, self.game) = (next(), next(), next(), next());
+        let icon = Some(next()).filter(|i| !i.is_empty()).unwrap_or_else(|| self.own_icon.clone());
+        if icon != self.icon_path {
+            self.icon = load_icon(&icon).into_iter().collect();
+            self.icon_path = icon;
+        }
+    }
+
     /// Beendet im Hintergrund; bleibt ein Fenster offen, gibt es einen Hinweis.
-    fn stop(&self, force: bool) {
-        let (tidyplay, id, name) = (self.tidyplay.clone(), self.id.clone(), self.name.clone());
+    fn stop(&self, what: Stop) {
+        let name = if matches!(what, Stop::Game) { self.game.clone() } else { self.name.clone() };
+        let (program, id) = (self.tidyplay.clone(), self.id.clone());
         std::thread::spawn(move || {
-            let mut c = Command::new(&tidyplay);
+            let mut c = Command::new(&program);
             c.args(["stop", &id]);
-            if force {
-                c.arg("--force");
+            match what {
+                Stop::Game => drop(c.arg("--game")),
+                Stop::Now => drop(c.arg("--force")),
+                Stop::All => {}
             }
             let closed = c.status().is_ok_and(|s| s.success());
             if !closed && let Ok(me) = std::env::current_exe() {
@@ -63,14 +91,15 @@ impl ksni::Tray for Tray {
     }
 
     fn tool_tip(&self) -> ksni::ToolTip {
-        ksni::ToolTip { title: self.name.clone(), description: self.status.clone(), ..Default::default() }
+        ksni::ToolTip { title: self.name.clone(), description: format!("{}<br/>{}", self.time, self.memory), ..Default::default() }
     }
 
     fn menu(&self) -> Vec<MenuItem<Self>> {
         let info = |label: &str| StandardItem { label: label.replace('_', "__"), enabled: false, ..Default::default() }.into();
-        vec![
+        let mut items = vec![
             info(&self.name),
-            info(&self.status),
+            info(&self.time),
+            info(&self.memory),
             MenuItem::Separator,
             StandardItem {
                 label: "Protokoll öffnen".into(),
@@ -84,21 +113,27 @@ impl ksni::Tray for Tray {
             }
             .into(),
             MenuItem::Separator,
-            StandardItem {
-                label: "Beenden".into(),
-                icon_name: "application-exit".into(),
-                activate: Box::new(|t: &mut Self| t.stop(false)),
-                ..Default::default()
-            }
-            .into(),
-            StandardItem {
-                label: "Sofort beenden (ohne Speichern)".into(),
-                icon_name: "process-stop".into(),
-                activate: Box::new(|t: &mut Self| t.stop(true)),
-                ..Default::default()
-            }
-            .into(),
-        ]
+        ];
+        let mut stop = |label: String, icon: &str, what: Stop| {
+            items.push(
+                StandardItem {
+                    label: label.replace('_', "__"),
+                    icon_name: icon.into(),
+                    activate: Box::new(move |t: &mut Self| t.stop(what)),
+                    ..Default::default()
+                }
+                .into(),
+            );
+        };
+        if self.game.is_empty() {
+            stop("Beenden".into(), "application-exit", Stop::All);
+            stop("Sofort beenden (ohne Speichern)".into(), "process-stop", Stop::Now);
+        } else {
+            stop(format!("Nur {} beenden", self.game), "window-close", Stop::Game);
+            stop("Alles beenden".into(), "application-exit", Stop::All);
+            stop("Alles sofort beenden (ohne Speichern)".into(), "process-stop", Stop::Now);
+        }
+        items
     }
 }
 
@@ -121,8 +156,12 @@ pub fn run(args: &Args) -> ExitCode {
         id: text("--id"),
         tidyplay: text("--tidyplay"),
         log: text("--log"),
-        status: "Wird gestartet …".into(),
+        game: String::new(),
+        time: "Wird gestartet …".into(),
+        memory: String::new(),
         icon: load_icon(&text("--icon")).into_iter().collect(),
+        icon_path: text("--icon"),
+        own_icon: text("--icon"),
     };
     let handle = match tray.spawn() {
         Ok(handle) => handle,
@@ -132,7 +171,7 @@ pub fn run(args: &Args) -> ExitCode {
         }
     };
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-        handle.update(|t: &mut Tray| t.status = line);
+        handle.update(|t: &mut Tray| t.apply(&line));
     }
     handle.shutdown().wait();
     ExitCode::SUCCESS

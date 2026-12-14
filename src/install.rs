@@ -364,6 +364,16 @@ pub fn icon_of(game: &Game) -> Option<PathBuf> {
     fallback
 }
 
+/// Icon eines Spiels, das gerade aus einem Launcher läuft. Wird nur einmal extrahiert.
+pub fn running_icon(game_id: &str, exe: &Path) -> Option<PathBuf> {
+    let stem = paths::icons().join(format!("{game_id}--laufend-{}", slug(&exe.file_stem()?.to_string_lossy())));
+    ["png", "ico"]
+        .iter()
+        .map(|ext| stem.with_extension(ext))
+        .find(|p| p.is_file())
+        .or_else(|| pe::extract_icon(exe, &stem))
+}
+
 /// Alle Startmenü-Einträge eines Prefix.
 pub fn entries_of(game_id: &str) -> Vec<PathBuf> {
     let prefix = format!("tidyplay-{game_id}--");

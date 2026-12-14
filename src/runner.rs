@@ -199,6 +199,120 @@ fn read_u64(path: &Path) -> Option<u64> {
     fs::read_to_string(path).ok()?.trim().parse().ok()
 }
 
+// ---------------------------------------------------------------------------
+// Spiele, die aus einem Launcher heraus laufen
+// ---------------------------------------------------------------------------
+
+/// Ein Spiel neben einem laufenden Launcher, z.B. WoW neben Battle.net.
+struct LauncherGame {
+    /// Dateiname, z.B. "Wow.exe"
+    program: String,
+    /// Pfad der .exe im Prefix, falls auffindbar
+    exe: Option<PathBuf>,
+    memory: u64,
+    launcher: &'static str,
+    launcher_memory: u64,
+}
+
+impl LauncherGame {
+    fn display_name(&self) -> String {
+        self.exe
+            .as_deref()
+            .and_then(crate::pe::product_name)
+            .unwrap_or_else(|| Path::new(&self.program).file_stem().unwrap_or_default().to_string_lossy().into_owned())
+    }
+
+    fn memory_text(&self, name: &str) -> String {
+        format!(
+            "{name} {} · {} {}",
+            paths::human_bytes(self.memory),
+            self.launcher,
+            paths::human_bytes(self.launcher_memory)
+        )
+    }
+}
+
+/// Das in der Kontrollleiste gezeigte Spiel.
+struct CurrentGame {
+    program: String,
+    name: String,
+    icon: Option<PathBuf>,
+    since: Instant,
+}
+
+/// Kleinere Programme neben dem Launcher (Updater, Absturzmelder) sind kein Spiel.
+const GAME_MIN_MEMORY: u64 = 100 * 1024 * 1024;
+
+/// Belegter Speicher eines Prozesses: (im RAM, zusätzlich ausgelagert).
+/// Absichtlich nicht smaps – das kann ein laufendes Spiel kurz ausbremsen.
+fn memory_of(pid: i32) -> (u64, u64) {
+    let status = fs::read_to_string(format!("/proc/{pid}/status")).unwrap_or_default();
+    let kb = |key: &str| -> u64 {
+        status
+            .lines()
+            .find_map(|l| l.strip_prefix(key))
+            .and_then(|v| v.split_whitespace().next()?.parse().ok())
+            .unwrap_or(0)
+    };
+    ((kb("RssAnon:") + kb("RssShmem:")) * 1024, kb("VmSwap:") * 1024)
+}
+
+/// Sucht unter den Vordergrundprozessen das größte Programm, das nicht der Launcher ist.
+fn game_in_launcher(foreground: &[i32], prefix: &Path) -> Option<LauncherGame> {
+    let mut launcher = None;
+    let mut launcher_memory = 0;
+    // Programm -> (RAM, RAM + Swap, ein Prozess davon)
+    let mut games: std::collections::BTreeMap<String, (u64, u64, i32)> = Default::default();
+    for pid in foreground {
+        let program = program_of(*pid);
+        let (ram, swap) = memory_of(*pid);
+        if let Some(name) = launchers::name_of_client(&program) {
+            launcher = Some(name);
+            launcher_memory += ram;
+        } else if program.to_lowercase().ends_with(".exe") {
+            let entry = games.entry(program).or_insert((0, 0, *pid));
+            entry.0 += ram;
+            entry.1 += ram + swap;
+        }
+    }
+    let launcher = launcher?;
+    let (program, (memory, _, pid)) =
+        games.into_iter().filter(|(_, g)| g.1 >= GAME_MIN_MEMORY).max_by_key(|(_, g)| g.1)?;
+    Some(LauncherGame { exe: exe_in_prefix(pid, prefix), program, memory, launcher, launcher_memory })
+}
+
+/// "C:\\Spiele\\Foo.exe" aus der Befehlszeile -> Datei im Prefix.
+fn exe_in_prefix(pid: i32, prefix: &Path) -> Option<PathBuf> {
+    let cmdline = fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+    let program = String::from_utf8_lossy(cmdline.split(|b| *b == 0).next()?).replace('\\', "/");
+    let rel = program.strip_prefix("C:/").or_else(|| program.strip_prefix("c:/"))?;
+    if rel.split('/').any(|part| part == "..") {
+        return None;
+    }
+    Some(prefix.join("drive_c").join(rel)).filter(|p| p.is_file())
+}
+
+/// Zustand für das Symbol: Titel, Laufzeit, RAM, Spielname, Icon – durch Tabs getrennt.
+fn tray_line(game: &Game, started: Instant, memory: u64, playing: Option<(&LauncherGame, &CurrentGame)>) -> String {
+    let fields = match playing {
+        Some((p, c)) => [
+            format!("{} (über {})", c.name, p.launcher),
+            format!("Läuft seit {}", paths::human_duration(c.since.elapsed())),
+            p.memory_text(&c.name),
+            c.name.clone(),
+            c.icon.as_ref().map(|i| i.to_string_lossy().into_owned()).unwrap_or_default(),
+        ],
+        None => [
+            game.name.clone(),
+            format!("Läuft seit {}", paths::human_duration(started.elapsed())),
+            format!("RAM {}", paths::human_bytes(memory)),
+            String::new(),
+            String::new(),
+        ],
+    };
+    fields.map(|f| f.replace(['\t', '\n', '\r'], " ")).join("\t")
+}
+
 /// Funktioniert `systemd-run --user --scope` hier? (dauert ~50 ms)
 pub fn scope_available() -> bool {
     paths::which("systemd-run").is_some()
@@ -309,6 +423,7 @@ pub fn run(game: &Game, settings: &Settings, extra_args: &[String]) -> io::Resul
     let mut splash = Helper::splash(&game.name, &game.id, first_start);
     let mut tray = Helper::tray(&game.name, &game.id, install::icon_of(game).as_deref(), &log_path);
     let mut tray_updated: Option<Instant> = None;
+    let mut current: Option<CurrentGame> = None;
 
     // Ab jetzt Strg+C ignorieren: Das Spiel (gleiche Prozessgruppe) bekommt es
     // trotzdem und beendet sich – tidyplay bleibt am Leben, um aufzuräumen.
@@ -364,11 +479,17 @@ pub fn run(game: &Game, settings: &Settings, extra_args: &[String]) -> io::Resul
         let memory = tracker.memory();
         if tray_updated.is_none_or(|t| t.elapsed() >= Duration::from_secs(5)) {
             tray_updated = Some(Instant::now());
-            tray.text(&format!(
-                "Läuft seit {} · RAM {}",
-                paths::human_duration(started.elapsed()),
-                paths::human_bytes(memory)
-            ));
+            let playing = game_in_launcher(&playing, &game.prefix);
+            // Name und Icon nur beim Wechsel ermitteln, dafür wird die .exe gelesen.
+            if playing.as_ref().map(|p| &p.program) != current.as_ref().map(|c| &c.program) {
+                current = playing.as_ref().map(|p| CurrentGame {
+                    program: p.program.clone(),
+                    name: p.display_name(),
+                    icon: p.exe.as_deref().and_then(|exe| install::running_icon(&game.id, exe)),
+                    since: Instant::now(),
+                });
+            }
+            tray.text(&tray_line(game, started, memory, playing.as_ref().zip(current.as_ref())));
         }
         peak = peak.max(memory).max(tracker.kernel_peak());
         sleep(Duration::from_millis(500));
@@ -467,6 +588,21 @@ fn find_scopes(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 }
 
 impl Running {
+    /// Spiel-ID aus dem Namen des Scopes ("tidyplay-<id>-<pid>").
+    pub fn id(&self) -> &str {
+        let rest = self.unit.strip_prefix("tidyplay-").unwrap_or(&self.unit);
+        rest.rsplit_once('-').map(|(id, _)| id).unwrap_or(rest)
+    }
+
+    /// Läuft gerade ein Spiel aus einem Launcher, dann dessen RAM-Aufteilung.
+    pub fn breakdown(&self) -> Option<String> {
+        let prefix = paths::prefixes().join(self.id());
+        let mut pids = Vec::new();
+        collect_cgroup_pids(&self.dir, &mut pids);
+        let game = game_in_launcher(&foreground(&pids, &launchers::services_in(&prefix)), &prefix)?;
+        Some(game.memory_text(&game.display_name()))
+    }
+
     /// Gehört dieser Scope zu genau dieser Spiel-ID? ("tidyplay-<id>-<pid>")
     pub fn is(&self, id: &str) -> bool {
         unit_is(&self.unit, id)
@@ -484,6 +620,27 @@ pub fn kill_scope(dir: &Path) {
     Tracker::Cgroup(dir.to_path_buf()).kill_all();
 }
 
+/// Schließt nur das Spiel, der Launcher bleibt offen. None = gerade läuft keines.
+pub fn close_game(dir: &Path, prefix: &Path) -> Option<(String, bool)> {
+    let scope = Tracker::Cgroup(dir.to_path_buf());
+    let services = launchers::services_in(prefix);
+    let game = game_in_launcher(&foreground(&scope.pids(), &services), prefix)?;
+    let name = game.display_name();
+    let pids = || -> Vec<i32> {
+        scope.pids().into_iter().filter(|p| program_of(*p).eq_ignore_ascii_case(&game.program)).collect()
+    };
+    let Some(windows) = Windows::connect() else { return Some((name, false)) };
+    if windows.of(&pids()).is_empty() {
+        return Some((name, false));
+    }
+    let closed = close_windows(&windows, &pids, &|| {
+        for pid in pids() {
+            unsafe { libc::kill(pid, libc::SIGKILL) };
+        }
+    });
+    Some((name, closed))
+}
+
 /// Schließt alle Fenster des Spiels wie per Klick auf das X und räumt auf, sobald
 /// keines mehr offen ist. Gibt false zurück, wenn ein Fenster offen bleibt –
 /// etwa weil das Spiel nach dem Speichern fragt. Dann wird nichts abgewürgt.
@@ -496,20 +653,26 @@ pub fn close_scope(dir: &Path) -> bool {
     if open.is_empty() && !foreground(&tracker.pids(), &[]).is_empty() {
         return false;
     }
-    for w in open {
+    close_windows(&windows, &|| tracker.pids(), &|| tracker.kill_all())
+}
+
+/// Fenster schließen und warten, bis die Prozesse weg sind. Ist nur noch das Fenster
+/// weg (Programm steckt im Tray), räumt `kill` den Rest ab.
+fn close_windows(windows: &Windows, pids: &dyn Fn() -> Vec<i32>, kill: &dyn Fn()) -> bool {
+    for w in windows.of(&pids()) {
         windows.close(w);
     }
     let deadline = Instant::now() + Duration::from_secs(15);
     let mut gone_since: Option<Instant> = None;
     while Instant::now() < deadline {
-        let pids = tracker.pids();
-        if pids.is_empty() {
+        let alive = pids();
+        if alive.is_empty() {
             return true;
         }
-        if windows.of(&pids).is_empty() {
+        if windows.of(&alive).is_empty() {
             // Kurz warten: Das Spiel könnte noch speichern oder nachfragen.
             if gone_since.get_or_insert_with(Instant::now).elapsed() >= Duration::from_secs(5) {
-                tracker.kill_all();
+                kill();
                 return true;
             }
         } else {

@@ -35,6 +35,7 @@ Befehle:
   status                      laufende Spiele mit RAM-Verbrauch
   open <datei.exe>            wie ein Doppelklick: fragt bei neuen Dateien nach
   stop [spiel-id] [--force]   Spiele sauber schließen; --force beendet sofort
+  stop <spiel-id> --game      nur das Spiel schließen, der Launcher bleibt offen
   list                        alle Spiele/Prefixe mit Größe
   add <datei.exe> [name]      Startmenü-Eintrag von Hand anlegen
   config <datei.exe|id>       Einstellungen für ein Spiel öffnen
@@ -73,8 +74,13 @@ fn main() -> ExitCode {
             Ok(0)
         }
         "stop" => {
-            let force = rest.iter().any(|a| a == "--force");
-            cmd_stop(rest.iter().find(|a| *a != "--force").map(String::as_str), force)
+            let has = |flag: &str| rest.iter().any(|a| a == flag);
+            let id = rest.iter().find(|a| !a.starts_with("--")).map(String::as_str);
+            match (id, has("--game")) {
+                (Some(id), true) => cmd_stop_game(id),
+                (None, true) => Err("Welcher Launcher? Beispiel: tidyplay stop battlenet --game".into()),
+                (id, false) => cmd_stop(id, has("--force")),
+            }
         }
         "list" | "ls" => cmd_list(),
         "add" => match rest.first() {
@@ -258,7 +264,26 @@ fn print_status() {
     println!("Laufende Spiele:");
     for r in running {
         println!("  {:<50} {:>10}  {} Prozesse", r.unit, paths::human_bytes(r.memory), r.processes);
+        if let Some(text) = r.breakdown() {
+            println!("      {text}");
+        }
     }
+}
+
+fn cmd_stop_game(id: &str) -> Result<i32, String> {
+    let Some(r) = runner::running().into_iter().find(|r| r.is(id)) else {
+        println!("Nichts zu beenden.");
+        return Ok(0);
+    };
+    match runner::close_game(&r.dir, &paths::prefixes().join(id)) {
+        Some((name, true)) => println!("  ✔ beendet: {name}"),
+        Some((name, false)) => {
+            println!("  · noch offen: {name} – vielleicht fragt das Programm nach dem Speichern.");
+            return Ok(1);
+        }
+        None => println!("Gerade läuft kein Spiel aus dem Launcher."),
+    }
+    Ok(0)
 }
 
 fn cmd_stop(id: Option<&str>, force: bool) -> Result<i32, String> {

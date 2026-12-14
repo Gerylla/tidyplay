@@ -7,18 +7,51 @@
 use std::path::Path;
 
 struct Launcher {
+    name: &'static str,
     /// Ordner unter "Program Files" bzw. "Program Files (x86)".
     dir: &'static str,
+    /// Der Launcher selbst. Läuft daneben noch etwas, ist das ein Spiel daraus.
+    clients: &'static [&'static str],
     services: &'static [&'static str],
 }
 
 const LAUNCHERS: &[Launcher] = &[
-    Launcher { dir: "Battle.net", services: &["Agent.exe", "WowVoiceProxy.exe", "BlizzardError.exe"] },
-    Launcher { dir: "Epic Games/Launcher", services: &["EpicWebHelper.exe", "EpicOnlineServicesUserHelper.exe"] },
-    Launcher { dir: "Electronic Arts/EA Desktop", services: &["EABackgroundService.exe"] },
-    Launcher { dir: "Ubisoft/Ubisoft Game Launcher", services: &["UplayWebCore.exe", "UplayService.exe"] },
-    Launcher { dir: "GOG Galaxy", services: &["GalaxyClientService.exe", "GalaxyCommunication.exe"] },
+    Launcher {
+        name: "Battle.net",
+        dir: "Battle.net",
+        clients: &["Battle.net.exe", "Battle.net Launcher.exe"],
+        services: &["Agent.exe", "WowVoiceProxy.exe", "BlizzardError.exe"],
+    },
+    Launcher {
+        name: "Epic Games",
+        dir: "Epic Games/Launcher",
+        clients: &["EpicGamesLauncher.exe"],
+        services: &["EpicWebHelper.exe", "EpicOnlineServicesUserHelper.exe"],
+    },
+    Launcher {
+        name: "EA App",
+        dir: "Electronic Arts/EA Desktop",
+        clients: &["EADesktop.exe", "EALauncher.exe"],
+        services: &["EABackgroundService.exe"],
+    },
+    Launcher {
+        name: "Ubisoft Connect",
+        dir: "Ubisoft/Ubisoft Game Launcher",
+        clients: &["upc.exe", "UbisoftConnect.exe"],
+        services: &["UplayWebCore.exe", "UplayService.exe"],
+    },
+    Launcher {
+        name: "GOG Galaxy",
+        dir: "GOG Galaxy",
+        clients: &["GalaxyClient.exe", "GalaxyClient Helper.exe"],
+        services: &["GalaxyClientService.exe", "GalaxyCommunication.exe"],
+    },
 ];
+
+/// Name des Launchers, zu dem dieses Programm gehört.
+pub fn name_of_client(program: &str) -> Option<&'static str> {
+    LAUNCHERS.iter().find(|l| l.clients.iter().any(|c| c.eq_ignore_ascii_case(program))).map(|l| l.name)
+}
 
 /// Enthält der Prefix einen Launcher, stecken darin meist noch weitere Spiele.
 pub fn has_launcher(prefix: &Path) -> bool {
@@ -41,10 +74,9 @@ mod tests {
 
     #[test]
     fn never_lists_a_launcher_itself() {
-        let clients = ["battle.net.exe", "epicgameslauncher.exe", "eadesktop.exe", "upc.exe", "galaxyclient.exe"];
         for l in LAUNCHERS {
             for s in l.services {
-                assert!(!clients.contains(&s.to_lowercase().as_str()), "{s}");
+                assert!(name_of_client(s).is_none(), "{s}");
             }
         }
     }
