@@ -23,7 +23,7 @@ use crate::game::Game;
 use crate::lang::{pick, t};
 use crate::ui::Helper;
 use crate::windows::Windows;
-use crate::{explain, install, launchers, notify, paths, proton};
+use crate::{explain, install, launchers, notify, paths, proton, setup};
 
 /// So lange darf nach dem Spielende nur noch Hintergrund laufen, bevor aufgeräumt wird.
 /// Großzügig, weil Updater zwischen zwei Programmen kurze Pausen machen.
@@ -89,6 +89,19 @@ fn foreground(pids: &[i32], extra: &[String]) -> Vec<i32> {
         .collect()
 }
 
+/// Ist das eindeutig das gestartete Programm? Beim Start laufen kurz Linux-Helfer und
+/// Windows-Bordmittel mit. Würden die als Spiel gelten, könnte ein langsamer Start
+/// (erster Start, volle Festplatte, wenig RAM) als "Spiel ist schon zu Ende" zählen.
+fn is_game_program(command: &str) -> bool {
+    let command = command.replace('\\', "/").to_lowercase();
+    command.ends_with(".exe") && !command.contains(":/windows/") && !command.contains("/drive_c/windows/")
+}
+
+fn is_game(pid: i32) -> bool {
+    let cmdline = fs::read(format!("/proc/{pid}/cmdline")).unwrap_or_default();
+    is_game_program(&String::from_utf8_lossy(cmdline.split(|b| *b == 0).next().unwrap_or_default()))
+}
+
 fn comm_of(pid: i32) -> String {
     fs::read_to_string(format!("/proc/{pid}/comm"))
         .map(|s| s.trim().to_string())
@@ -122,7 +135,15 @@ impl Tracker {
     fn memory(&self) -> u64 {
         match self {
             Tracker::Cgroup(dir) => read_u64(&dir.join("memory.current")).unwrap_or(0),
-            Tracker::Fallback { .. } => self.pids().iter().map(|p| rss_of(*p)).sum(),
+            Tracker::Fallback { .. } => self.pids().iter().map(|p| status_bytes(*p, "VmRSS:")).sum(),
+        }
+    }
+
+    /// Zusätzlich in den Swap ausgelagert.
+    fn swapped(&self) -> u64 {
+        match self {
+            Tracker::Cgroup(dir) => read_u64(&dir.join("memory.swap.current")).unwrap_or(0),
+            Tracker::Fallback { .. } => self.pids().iter().map(|p| status_bytes(*p, "VmSwap:")).sum(),
         }
     }
 
@@ -184,12 +205,13 @@ fn pgid_of(pid: i32) -> Option<i32> {
     rest.split_whitespace().nth(2)?.parse().ok()
 }
 
-fn rss_of(pid: i32) -> u64 {
+/// Ein Wert aus /proc/<pid>/status, z.B. "VmRSS:".
+fn status_bytes(pid: i32, key: &str) -> u64 {
     fs::read_to_string(format!("/proc/{pid}/status"))
         .ok()
         .and_then(|s| {
             s.lines()
-                .find(|l| l.starts_with("VmRSS:"))
+                .find(|l| l.starts_with(key))
                 .and_then(|l| l.split_whitespace().nth(1)?.parse::<u64>().ok())
         })
         .map(|kb| kb * 1024)
@@ -210,9 +232,12 @@ struct LauncherGame {
     program: String,
     /// Pfad der .exe im Prefix, falls auffindbar
     exe: Option<PathBuf>,
+    /// Speicher samt ausgelagertem Teil
     memory: u64,
     launcher: &'static str,
     launcher_memory: u64,
+    /// Davon ausgelagert, Spiel und Launcher zusammen
+    swapped: u64,
 }
 
 impl LauncherGame {
@@ -225,12 +250,19 @@ impl LauncherGame {
 
     fn memory_text(&self, name: &str) -> String {
         format!(
-            "{name} {} · {} {}",
+            "{name} {} · {} {}{}",
             paths::human_bytes(self.memory),
             self.launcher,
-            paths::human_bytes(self.launcher_memory)
+            paths::human_bytes(self.launcher_memory),
+            swap_note(self.swapped).unwrap_or_default()
         )
     }
+}
+
+/// Hinweis, wenn spürbar viel ausgelagert ist – dann kann es ruckeln.
+pub fn swap_note(swapped: u64) -> Option<String> {
+    (swapped >= 100 * 1024 * 1024)
+        .then(|| t!(" · davon {} ausgelagert", " · {} of it swapped out", paths::human_bytes(swapped)))
 }
 
 /// Das in der Kontrollleiste gezeigte Spiel.
@@ -262,24 +294,26 @@ fn memory_of(pid: i32) -> (u64, u64) {
 fn game_in_launcher(foreground: &[i32], prefix: &Path) -> Option<LauncherGame> {
     let mut launcher = None;
     let mut launcher_memory = 0;
-    // Programm -> (RAM, RAM + Swap, ein Prozess davon)
+    let mut launcher_swapped = 0;
+    // Programm -> (RAM + Swap, davon Swap, ein Prozess davon)
     let mut games: std::collections::BTreeMap<String, (u64, u64, i32)> = Default::default();
     for pid in foreground {
         let program = program_of(*pid);
         let (ram, swap) = memory_of(*pid);
         if let Some(name) = launchers::name_of_client(&program) {
             launcher = Some(name);
-            launcher_memory += ram;
+            launcher_memory += ram + swap;
+            launcher_swapped += swap;
         } else if program.to_lowercase().ends_with(".exe") {
             let entry = games.entry(program).or_insert((0, 0, *pid));
-            entry.0 += ram;
-            entry.1 += ram + swap;
+            entry.0 += ram + swap;
+            entry.1 += swap;
         }
     }
     let launcher = launcher?;
-    let (program, (memory, _, pid)) =
-        games.into_iter().filter(|(_, g)| g.1 >= GAME_MIN_MEMORY).max_by_key(|(_, g)| g.1)?;
-    Some(LauncherGame { exe: exe_in_prefix(pid, prefix), program, memory, launcher, launcher_memory })
+    let (program, (memory, swapped, pid)) =
+        games.into_iter().filter(|(_, g)| g.0 >= GAME_MIN_MEMORY).max_by_key(|(_, g)| g.0)?;
+    Some(LauncherGame { exe: exe_in_prefix(pid, prefix), program, memory, launcher, launcher_memory, swapped: swapped + launcher_swapped })
 }
 
 /// "C:\\Spiele\\Foo.exe" aus der Befehlszeile -> Datei im Prefix.
@@ -298,7 +332,7 @@ fn running_for(since: Instant) -> String {
 }
 
 /// Zustand für das Symbol: Titel, Laufzeit, RAM, Spielname, Icon – durch Tabs getrennt.
-fn tray_line(game: &Game, started: Instant, memory: u64, playing: Option<(&LauncherGame, &CurrentGame)>) -> String {
+fn tray_line(game: &Game, started: Instant, (memory, swapped): (u64, u64), playing: Option<(&LauncherGame, &CurrentGame)>) -> String {
     let fields = match playing {
         Some((p, c)) => [
             t!("{} (über {})", "{} (via {})", c.name, p.launcher),
@@ -310,7 +344,7 @@ fn tray_line(game: &Game, started: Instant, memory: u64, playing: Option<(&Launc
         None => [
             game.name.clone(),
             running_for(started),
-            t!("RAM {}", "Memory {}", paths::human_bytes(memory)),
+            t!("RAM {}{}", "Memory {}{}", paths::human_bytes(memory + swapped), swap_note(swapped).unwrap_or_default()),
             String::new(),
             String::new(),
         ],
@@ -357,10 +391,10 @@ pub fn run(game: &Game, settings: &Settings, extra_args: &[String]) -> io::Resul
     let mut services = launchers::services_in(&game.prefix);
     services.extend(settings.cleanup_also.iter().cloned());
     let first_start = !game.prefix.join("drive_c").is_dir();
-    let umu = paths::which("umu-run").ok_or_else(|| {
+    let umu = paths::umu_run().ok_or_else(|| {
         io::Error::new(
             io::ErrorKind::NotFound,
-            pick("umu-run fehlt. Installieren mit: sudo pacman -S umu-launcher", "umu-run is missing. Install it with: sudo pacman -S umu-launcher"),
+            t!("umu-run fehlt. So installierst du es: {}", "umu-run is missing. How to install it: {}", setup::umu_hint()),
         )
     })?;
 
@@ -460,8 +494,10 @@ pub fn run(game: &Game, settings: &Settings, extra_args: &[String]) -> io::Resul
             exit = child.try_wait()?;
         }
         let playing = foreground(&tracker.pids(), &services);
+        if game_seen.is_none() && playing.iter().any(|p| is_game(*p)) {
+            game_seen = Some(Instant::now());
+        }
         if !playing.is_empty() {
-            game_seen.get_or_insert_with(Instant::now);
             idle_since = None;
         } else if exit.is_some() {
             break;
@@ -494,7 +530,7 @@ pub fn run(game: &Game, settings: &Settings, extra_args: &[String]) -> io::Resul
                     since: Instant::now(),
                 });
             }
-            tray.text(&tray_line(game, started, memory, playing.as_ref().zip(current.as_ref())));
+            tray.text(&tray_line(game, started, (memory, tracker.swapped()), playing.as_ref().zip(current.as_ref())));
         }
         peak = peak.max(memory).max(tracker.kernel_peak());
         sleep(Duration::from_millis(500));
@@ -556,6 +592,7 @@ pub struct Running {
     pub unit: String,
     pub dir: PathBuf,
     pub memory: u64,
+    pub swapped: u64,
     pub processes: usize,
 }
 
@@ -570,6 +607,7 @@ pub fn running() -> Vec<Running> {
             Running {
                 unit: dir.file_name().unwrap().to_string_lossy().trim_end_matches(".scope").to_string(),
                 memory: read_u64(&dir.join("memory.current")).unwrap_or(0),
+                swapped: read_u64(&dir.join("memory.swap.current")).unwrap_or(0),
                 processes: pids.len(),
                 dir,
             }
@@ -694,6 +732,16 @@ fn close_windows(windows: &Windows, pids: &dyn Fn() -> Vec<i32>, kill: &dyn Fn()
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_program_itself_counts_as_game() {
+        assert!(is_game_program(r"C:\Program Files (x86)\World of Warcraft\_forever_\Wow.exe"));
+        assert!(is_game_program("/home/user/Downloads/Setup.EXE"));
+        assert!(!is_game_program("/usr/bin/systemd-run"));
+        assert!(!is_game_program("true"));
+        assert!(!is_game_program(r"C:\windows\system32\regsvr32.exe"));
+        assert!(!is_game_program("/x/prefixes/a/drive_c/windows/system32/msiexec.exe"));
+    }
 
     #[test]
     fn background_detection() {

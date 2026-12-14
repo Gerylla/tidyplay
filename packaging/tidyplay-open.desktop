@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Run Windows program (tidyplay)
+Name[de]=Windows-Programm starten (tidyplay)
+Comment=Runs Windows games and installers cleanly through Proton
+Comment[de]=Startet Windows-Spiele und -Installer sauber über Proton
+Exec=tidyplay open %f
+Icon=applications-games
+Terminal=false
+NoDisplay=true
+MimeType=application/x-ms-dos-executable;application/x-msdownload;application/vnd.microsoft.portable-executable;application/x-dosexec;

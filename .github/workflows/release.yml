@@ -1,0 +1,18 @@
+# Neue Version veröffentlichen: Versionsnummer anheben, dann `git tag v0.5.0 && git push origin v0.5.0`
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libfontconfig-dev rpm file
+      - run: cargo test --release --locked
+      - run: packaging/build.sh
+      - run: gh release create "$GITHUB_REF_NAME" dist/* --title "tidyplay ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}

@@ -22,11 +22,54 @@ const MIME_TYPES: &[&str] = &[
 ];
 
 const HANDLER: &str = "tidyplay-open.desktop";
+const DESKTOP_FILE: &str = include_str!("../packaging/tidyplay-open.desktop");
+
+fn system_handler() -> PathBuf {
+    Path::new("/usr/share/applications").join(HANDLER)
+}
+
+/// Reicht schon ein Doppelklick auf eine .exe?
+pub fn handles_exe_files() -> bool {
+    paths::applications().join(HANDLER).exists() || system_handler().exists()
+}
+
+/// Pfad, falls tidyplay aus einem Paket stammt. Dann bleibt es, wo es ist.
+fn packaged() -> Option<PathBuf> {
+    std::env::current_exe().ok().filter(|p| p.starts_with("/usr"))
+}
+
+fn package_manager() -> Option<&'static str> {
+    ["pacman", "dnf", "zypper", "apt-get"].into_iter().find(|p| paths::which(p).is_some())
+}
+
+/// Befehl zum Nachinstallieren, passend zur Distribution.
+fn install_command(manager: Option<&str>, package: &str) -> String {
+    let package = match (manager, package) {
+        (Some("apt-get"), "libnotify") => "libnotify-bin",
+        (Some("zypper"), "libnotify") => "libnotify-tools",
+        _ => package,
+    };
+    match manager {
+        Some("pacman") => format!("sudo pacman -S {package}"),
+        Some(other) => format!("sudo {other} install {package}"),
+        None => t!("Paket „{package}“", "package “{package}”"),
+    }
+}
+
+/// umu-launcher gibt es nur unter Arch und openSUSE in den üblichen Quellen.
+pub fn umu_hint() -> String {
+    match package_manager() {
+        Some("pacman") => install_command(Some("pacman"), "umu-launcher"),
+        _ => "https://github.com/Gerylla/tidyplay#install".into(),
+    }
+}
 
 pub fn install_location() -> PathBuf {
-    dirs::executable_dir()
-        .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".local/bin"))
-        .join("tidyplay")
+    packaged().unwrap_or_else(|| {
+        dirs::executable_dir()
+            .unwrap_or_else(|| dirs::home_dir().unwrap_or_default().join(".local/bin"))
+            .join("tidyplay")
+    })
 }
 
 pub fn setup() -> io::Result<()> {
@@ -56,24 +99,24 @@ pub fn setup() -> io::Result<()> {
         println!("  ✔ {}", t!("Oberfläche installiert nach {}", "windows and tray icon installed to {}", ui_target.display()));
     }
 
-    // 2. Als Standardprogramm für .exe registrieren
-    let handler = format!(
-        "[Desktop Entry]\n\
-         Type=Application\n\
-         Name=Run Windows program (tidyplay)\n\
-         Name[de]=Windows-Programm starten (tidyplay)\n\
-         Comment=Runs Windows games and installers cleanly through Proton\n\
-         Comment[de]=Startet Windows-Spiele und -Installer sauber über Proton\n\
-         Exec=\"{}\" open %f\n\
-         Icon=applications-games\n\
-         Terminal=false\n\
-         NoDisplay=true\n\
-         MimeType={};\n",
-        target.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\""),
-        MIME_TYPES.join(";"),
-    );
+    // umu-run aus dem fertigen Archiv (ein eigenes im System hat trotzdem Vorrang)
+    let umu = current.with_file_name("umu-run");
+    if umu.is_file() && current.canonicalize().ok() != target.canonicalize().ok() {
+        fs::create_dir_all(paths::data())?;
+        let tmp = paths::bundled_umu().with_extension("new");
+        fs::copy(&umu, &tmp)?;
+        fs::rename(&tmp, paths::bundled_umu())?;
+    }
+
+    // 2. Als Standardprogramm für .exe registrieren. Ein Paket bringt den Eintrag schon mit.
     fs::create_dir_all(paths::applications())?;
-    fs::write(paths::applications().join(HANDLER), handler)?;
+    let handler = paths::applications().join(HANDLER);
+    if packaged().is_some() && system_handler().is_file() {
+        let _ = fs::remove_file(handler);
+    } else {
+        let exe = target.to_string_lossy().replace('\\', "\\\\").replace('"', "\\\"");
+        fs::write(handler, DESKTOP_FILE.replace("Exec=tidyplay ", &format!("Exec=\"{exe}\" ")))?;
+    }
     install::refresh_desktop_database();
 
     if paths::which("xdg-mime").is_some() {
@@ -157,11 +200,12 @@ fn hint(ok: bool, good: &str, bad: &str) {
 
 /// Prüft das System und erklärt, was fehlt. Gibt `true` zurück, wenn Spiele starten können.
 pub fn doctor() -> bool {
+    let install = |package: &str| install_command(package_manager(), package);
     println!("{}:", pick("Systemcheck", "System check"));
     let umu = check(
-        paths::which("umu-run").is_some(),
+        paths::umu_run().is_some(),
         pick("umu-launcher gefunden", "umu-launcher found"),
-        pick("umu-launcher fehlt → sudo pacman -S umu-launcher", "umu-launcher is missing → sudo pacman -S umu-launcher"),
+        &t!("umu-launcher fehlt → {}", "umu-launcher is missing → {}", umu_hint()),
     );
     check(
         runner::scope_available(),
@@ -187,17 +231,36 @@ pub fn doctor() -> bool {
     hint(
         paths::which("gamemoderun").is_some(),
         pick("GameMode gefunden – wird automatisch genutzt", "GameMode found – used automatically"),
-        pick("GameMode nicht installiert (optional: sudo pacman -S gamemode)", "GameMode not installed (optional: sudo pacman -S gamemode)"),
+        &t!("GameMode nicht installiert (optional: {})", "GameMode not installed (optional: {})", install("gamemode")),
     );
     hint(
         paths::which("mangohud").is_some(),
         pick("MangoHud gefunden – per Einstellung zuschaltbar", "MangoHud found – can be enabled in the settings"),
-        pick("MangoHud nicht installiert (optional: sudo pacman -S mangohud)", "MangoHud not installed (optional: sudo pacman -S mangohud)"),
+        &t!("MangoHud nicht installiert (optional: {})", "MangoHud not installed (optional: {})", install("mangohud")),
     );
     hint(
         paths::which("notify-send").is_some(),
         pick("Desktop-Benachrichtigungen aktiv", "desktop notifications active"),
-        pick("notify-send fehlt – keine Benachrichtigungen (optional: sudo pacman -S libnotify)", "notify-send is missing – no notifications (optional: sudo pacman -S libnotify)"),
+        &t!("notify-send fehlt – keine Benachrichtigungen (optional: {})", "notify-send is missing – no notifications (optional: {})", install("libnotify")),
     );
     umu
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_the_right_package() {
+        assert_eq!(install_command(Some("pacman"), "libnotify"), "sudo pacman -S libnotify");
+        assert_eq!(install_command(Some("dnf"), "gamemode"), "sudo dnf install gamemode");
+        assert_eq!(install_command(Some("apt-get"), "libnotify"), "sudo apt-get install libnotify-bin");
+        assert!(install_command(None, "gamemode").contains("gamemode"));
+    }
+
+    #[test]
+    fn desktop_file_fits() {
+        assert!(DESKTOP_FILE.contains("\nExec=tidyplay open %f\n"));
+        assert!(MIME_TYPES.iter().all(|m| DESKTOP_FILE.contains(&format!("{m};"))));
+    }
 }

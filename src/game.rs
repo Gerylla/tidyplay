@@ -101,7 +101,8 @@ impl Game {
 }
 
 /// Orte, an denen eine .exe "lose" liegt und kein eigener Spielordner ist.
-fn is_loose_location(dir: &Path) -> bool {
+/// Downloads, Desktop und Co. sagen nichts über das Programm aus, das darin liegt.
+pub fn is_loose_location(dir: &Path) -> bool {
     let candidates = [
         dirs::download_dir(),
         dirs::desktop_dir(),

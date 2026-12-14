@@ -26,55 +26,39 @@ It uses Proton through [umu-launcher](https://github.com/Open-Wine-Components/um
 |:---:|:---:|:---:|
 | <img src="docs/screenshots/en/ask.png" alt="Window asking whether to install a program" width="300"> | <img src="docs/screenshots/en/splash.png" alt="Start window with progress bar" width="300"> | <img src="docs/screenshots/en/uninstall.png" alt="Start menu entry with an uninstall option" width="300"> |
 
-> **Early version.** Developed and tested on CachyOS with KDE Plasma. Building also works on Fedora 44. The commands for the other systems below are untested, so please open an issue if something is missing.
+> **Early version.** Developed and tested on CachyOS with KDE Plasma. Please open an issue if something does not work on your system.
 
 ## Install
 
-**1. Install the requirements** for your system. tidyplay needs [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), the rest is for building it.
+You need a 64-bit PC and up-to-date graphics drivers. Everything else is included or downloaded on the first start, which needs about 2.5 GB of disk space.
 
-### Arch, CachyOS, Manjaro, EndeavourOS
-
-```sh
-sudo pacman -S --needed umu-launcher rust gcc fontconfig git
-```
-
-### Fedora
+**Fedora**
 
 ```sh
-sudo dnf install https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher-1.4.4.fc$(rpm -E %fedora).x86_64.rpm
-sudo dnf install cargo gcc fontconfig-devel git
+sudo dnf install https://github.com/Gerylla/tidyplay/releases/latest/download/tidyplay.x86_64.rpm
+tidyplay setup
 ```
 
-### Ubuntu 26.04 and systems based on it
+**All other distributions** (Arch, CachyOS, Ubuntu, Debian, openSUSE, Bazzite …)
 
 ```sh
-curl -fLO https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/python3-umu-launcher_1.4.4-1_amd64_ubuntu-resolute.deb
-curl -fLO https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher_1.4.4-1_all_ubuntu-resolute.deb
-sudo apt-get install ./python3-umu-launcher_*.deb ./umu-launcher_*.deb
-sudo apt-get install rustup gcc pkg-config libfontconfig-dev git
-rustup default stable
+curl -fL https://github.com/Gerylla/tidyplay/releases/latest/download/tidyplay-linux-x86_64.tar.gz | tar xz
+./tidyplay/tidyplay setup
 ```
 
-### Debian 13
+`setup` makes tidyplay the default program for `.exe` files and checks your system. The second way also copies it to `~/.local/bin`; you can delete the `tidyplay` folder afterwards. To update, run the same commands again.
 
-```sh
-curl -fLO https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/python3-umu-launcher_1.4.4-1_amd64_debian-13.deb
-curl -fLO https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher_1.4.4-1_all_debian-13.deb
-sudo apt-get install ./python3-umu-launcher_*.deb ./umu-launcher_*.deb
-sudo apt-get install rustup gcc pkg-config libfontconfig-dev git
-rustup default stable
-```
+Optional: the packages `gamemode` and `mangohud`.
 
-### openSUSE Tumbleweed
+<details>
+<summary><b>Build it yourself</b></summary>
 
-```sh
-sudo zypper addrepo https://download.opensuse.org/repositories/games/openSUSE_Tumbleweed/games.repo
-sudo zypper install umu-launcher cargo gcc fontconfig-devel git
-```
-
-Optional on every system: the packages `gamemode` and `mangohud`.
-
-**2. Build and set up tidyplay**, the same everywhere:
+| System | Required packages |
+|---|---|
+| Arch, CachyOS, Manjaro | `sudo pacman -S --needed umu-launcher rust gcc fontconfig git` |
+| Fedora | `sudo dnf install cargo gcc fontconfig-devel git` |
+| Ubuntu 26.04, Debian 13 | `sudo apt-get install rustup gcc pkg-config libfontconfig-dev git && rustup default stable` |
+| openSUSE Tumbleweed | `sudo zypper install cargo gcc fontconfig-devel git` |
 
 ```sh
 git clone https://github.com/Gerylla/tidyplay.git
@@ -83,7 +67,9 @@ cargo build --release
 ./target/release/tidyplay setup
 ```
 
-`setup` copies tidyplay to `~/.local/bin`, makes it the default program for `.exe` files and checks your system.
+If your system has no `umu-launcher` package, get `umu-run` from its [releases](https://github.com/Open-Wine-Components/umu-launcher/releases) (`zipapp`) and put it into `~/.local/bin`.
+
+</details>
 
 ## Use
 
@@ -117,4 +103,8 @@ All other settings, file locations and how the cleanup works are described in th
 
 Either [MIT](LICENSE-MIT) or [Apache 2.0](LICENSE-APACHE), at your option.
 
-The windows (`tidyplay-ui`) are made with [Slint](https://slint.dev), used under the [Slint Royalty-free License](https://slint.dev/terms-and-conditions#royalty-free).
+The release packages include [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), unmodified, under the GPL-3.0.
+
+The windows (`tidyplay-ui`) are made with Slint, used under the [Slint Royalty-free License](https://slint.dev/terms-and-conditions#royalty-free).
+
+<a href="https://slint.dev"><img src="docs/made-with-slint.png" alt="Made with Slint" width="160"></a>

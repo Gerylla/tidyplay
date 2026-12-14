@@ -4342,7 +4342,7 @@ dependencies = [
 
 [[package]]
 name = "tidyplay"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "dirs",
  "libc",
@@ -4354,7 +4354,7 @@ dependencies = [
 
 [[package]]
 name = "tidyplay-ui"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "i-slint-backend-testing",
  "image",

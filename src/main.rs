@@ -223,7 +223,7 @@ fn run_game(game: Game, extra: &[String]) -> Result<i32, String> {
     let settings = config::load(&game.id);
     let installer = install::looks_like_installer(&game.exe);
 
-    if !paths::applications().join("tidyplay-open.desktop").exists() && std::io::IsTerminal::is_terminal(&io::stderr()) {
+    if !setup::handles_exe_files() && std::io::IsTerminal::is_terminal(&io::stderr()) {
         eprintln!(
             "{}",
             pick(
@@ -289,7 +289,7 @@ fn entry_name(game: &Game) -> String {
     let mut dir = game.exe.parent();
     while let Some(d) = dir {
         let name = d.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        if name.is_empty() {
+        if name.is_empty() || game::is_loose_location(d) {
             break;
         }
         if !GENERIC.contains(&name.to_lowercase().as_str()) {
@@ -309,8 +309,9 @@ fn print_status() {
     println!("{}", pick("Laufende Programme:", "Running programs:"));
     for r in running {
         let processes = t!("{} Prozesse", "{} processes", r.processes);
-        println!("  {:<50} {:>10}  {processes}", r.unit, paths::human_bytes(r.memory));
-        if let Some(text) = r.breakdown() {
+        println!("  {:<50} {:>10}  {processes}", r.unit, paths::human_bytes(r.memory + r.swapped));
+        let breakdown = r.breakdown().or_else(|| runner::swap_note(r.swapped).map(|s| s.trim_start_matches(" · ").to_string()));
+        if let Some(text) = breakdown {
             println!("      {text}");
         }
     }
@@ -558,4 +559,16 @@ fn delete_game(id: &str, keep_saves: bool) -> Result<Option<PathBuf>, String> {
     }
     install::refresh_desktop_database();
     Ok(saved)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_entries_after_the_game() {
+        let named = |exe: &str| entry_name(&Game { id: "x".into(), exe: exe.into(), prefix: "/x".into(), name: "Foo".into() });
+        assert_eq!(named("/spiele/Hades/x64/Hades.exe"), "Hades");
+        assert_eq!(named("/tmp/foo.exe"), "Foo");
+    }
 }

@@ -72,6 +72,19 @@ fn is_executable(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// umu-run: das des Systems, sonst das mitgelieferte aus Paket oder Archiv.
+pub fn umu_run() -> Option<PathBuf> {
+    let beside = std::env::current_exe().ok().map(|p| p.with_file_name("umu-run"));
+    which("umu-run").or_else(|| {
+        [Some(bundled_umu()), Some("/usr/lib/tidyplay/umu-run".into()), beside].into_iter().flatten().find(|p| p.is_file())
+    })
+}
+
+/// Hierhin legt `tidyplay setup` das umu-run aus dem Archiv.
+pub fn bundled_umu() -> PathBuf {
+    data().join("umu-run")
+}
+
 /// Lesbare Größenangabe, z.B. "5.3 GB".
 pub fn human_bytes(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];

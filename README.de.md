@@ -28,53 +28,37 @@ tidyplay nutzt Proton (über [umu-launcher](https://github.com/Open-Wine-Compone
 
 ## Installation
 
-> **Frühe Version.** Entwickelt und getestet unter CachyOS mit KDE Plasma. Unter Fedora 44 lässt es sich ebenfalls bauen. Die Befehle für die anderen Systeme sind ungetestet – wenn etwas fehlt, melde es gerne.
+> **Frühe Version.** Entwickelt und getestet unter CachyOS mit KDE Plasma. Wenn auf deinem System etwas nicht klappt, melde es gerne.
 
-**1. Voraussetzungen installieren**, je nach System. tidyplay braucht den [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher), der Rest ist zum Bauen.
+Du brauchst einen 64-Bit-PC und aktuelle Grafiktreiber. Alles andere ist dabei oder wird beim ersten Start geladen und braucht dann etwa 2,5 GB Platz.
 
-### Arch, CachyOS, Manjaro, EndeavourOS
-
-```sh
-sudo pacman -S --needed umu-launcher rust gcc fontconfig git
-```
-
-### Fedora
+**Fedora**
 
 ```sh
-sudo dnf install https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher-1.4.4.fc$(rpm -E %fedora).x86_64.rpm
-sudo dnf install cargo gcc fontconfig-devel git
+sudo dnf install https://github.com/Gerylla/tidyplay/releases/latest/download/tidyplay.x86_64.rpm
+tidyplay setup
 ```
 
-### Ubuntu 26.04 und darauf basierende Systeme
+**Alle anderen Distributionen** (Arch, CachyOS, Ubuntu, Debian, openSUSE, Bazzite …)
 
 ```sh
-curl -fLO https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/python3-umu-launcher_1.4.4-1_amd64_ubuntu-resolute.deb
-curl -fLO https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher_1.4.4-1_all_ubuntu-resolute.deb
-sudo apt-get install ./python3-umu-launcher_*.deb ./umu-launcher_*.deb
-sudo apt-get install rustup gcc pkg-config libfontconfig-dev git
-rustup default stable
+curl -fL https://github.com/Gerylla/tidyplay/releases/latest/download/tidyplay-linux-x86_64.tar.gz | tar xz
+./tidyplay/tidyplay setup
 ```
 
-### Debian 13
+`setup` macht tidyplay zum Standardprogramm für `.exe`-Dateien und prüft das System. Beim zweiten Weg kopiert es tidyplay außerdem nach `~/.local/bin`, der Ordner `tidyplay` kann danach weg. Zum Aktualisieren dieselben Befehle noch einmal ausführen.
 
-```sh
-curl -fLO https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/python3-umu-launcher_1.4.4-1_amd64_debian-13.deb
-curl -fLO https://github.com/Open-Wine-Components/umu-launcher/releases/download/1.4.4/umu-launcher_1.4.4-1_all_debian-13.deb
-sudo apt-get install ./python3-umu-launcher_*.deb ./umu-launcher_*.deb
-sudo apt-get install rustup gcc pkg-config libfontconfig-dev git
-rustup default stable
-```
+Optional: die Pakete `gamemode` und `mangohud`.
 
-### openSUSE Tumbleweed
+<details>
+<summary><b>Selbst bauen</b></summary>
 
-```sh
-sudo zypper addrepo https://download.opensuse.org/repositories/games/openSUSE_Tumbleweed/games.repo
-sudo zypper install umu-launcher cargo gcc fontconfig-devel git
-```
-
-Auf jedem System optional: die Pakete `gamemode` und `mangohud`.
-
-**2. tidyplay bauen und einrichten**, überall gleich:
+| System | Nötige Pakete |
+|---|---|
+| Arch, CachyOS, Manjaro | `sudo pacman -S --needed umu-launcher rust gcc fontconfig git` |
+| Fedora | `sudo dnf install cargo gcc fontconfig-devel git` |
+| Ubuntu 26.04, Debian 13 | `sudo apt-get install rustup gcc pkg-config libfontconfig-dev git && rustup default stable` |
+| openSUSE Tumbleweed | `sudo zypper install cargo gcc fontconfig-devel git` |
 
 ```sh
 git clone https://github.com/Gerylla/tidyplay.git
@@ -83,9 +67,11 @@ cargo build --release
 ./target/release/tidyplay setup
 ```
 
+Gibt es für dein System kein Paket `umu-launcher`, hol dir `umu-run` von den [Releases](https://github.com/Open-Wine-Components/umu-launcher/releases) (`zipapp`) und leg es nach `~/.local/bin`.
+
 Gebaut werden zwei Programme: `tidyplay` und die optionalen Fenster `tidyplay-ui`. Ohne `tidyplay-ui` funktioniert alles weiter, dann nur mit Benachrichtigungen.
 
-`tidyplay setup` kopiert beide nach `~/.local/bin`, macht tidyplay zum Standardprogramm für `.exe`-Dateien und prüft das System.
+</details>
 
 ## Benutzung
 
@@ -148,4 +134,8 @@ tidyplay läuft mit allem, was unter Proton läuft. Programme, die eigene Window
 
 Wahlweise [MIT](LICENSE-MIT) oder [Apache 2.0](LICENSE-APACHE).
 
-Die Fenster (`tidyplay-ui`) sind mit [Slint](https://slint.dev) gebaut, genutzt unter der [Slint Royalty-free License](https://slint.dev/terms-and-conditions#royalty-free).
+Die fertigen Pakete enthalten den [umu-launcher](https://github.com/Open-Wine-Components/umu-launcher) unverändert, unter der GPL-3.0.
+
+Die Fenster (`tidyplay-ui`) sind mit Slint gebaut, genutzt unter der [Slint Royalty-free License](https://slint.dev/terms-and-conditions#royalty-free).
+
+<a href="https://slint.dev"><img src="docs/made-with-slint.png" alt="Made with Slint" width="160"></a>
