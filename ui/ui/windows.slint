@@ -1,0 +1,167 @@
+import { Button, CheckBox, ComboBox, Palette, ProgressIndicator, VerticalBox } from "std-widgets.slint";
+
+component Title inherits Text {
+    font-size: 18px;
+    font-weight: 600;
+    wrap: word-wrap;
+}
+
+component Hint inherits Text {
+    color: Palette.foreground.transparentize(35%);
+    wrap: word-wrap;
+}
+
+component Choice inherits Rectangle {
+    in property <string> text;
+    in property <bool> selected;
+    callback chosen();
+
+    height: 36px;
+    border-radius: 4px;
+    border-width: 1px;
+    border-color: selected || focus.has-focus ? Palette.accent-background : Palette.border;
+    background: touch.has-hover ? Palette.alternate-background : transparent;
+    accessible-role: radio-button;
+    accessible-label: text;
+    accessible-checked: selected;
+    accessible-action-default => { chosen(); }
+
+    focus := FocusScope {
+        key-pressed(event) => {
+            if event.text == " " || event.text == Key.Return { chosen(); return accept; }
+            reject
+        }
+    }
+    HorizontalLayout {
+        padding-left: 12px;
+        spacing: 10px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 14px;
+                height: 14px;
+                border-radius: 7px;
+                border-width: 1px;
+                border-color: Palette.foreground;
+                if selected: Rectangle { width: 8px; height: 8px; border-radius: 4px; background: Palette.accent-background; }
+            }
+        }
+        Text { text: root.text; vertical-alignment: center; }
+    }
+    touch := TouchArea { clicked => { chosen(); } }
+}
+
+export component SplashWindow inherits Window {
+    in property <string> name;
+    in property <string> step;
+    in property <bool> first;
+    in property <bool> stopping;
+    callback hide-window();
+    callback cancel();
+
+    title: name;
+    width: 400px;
+    VerticalBox {
+        padding: 22px;
+        spacing: 12px;
+        Title { text: name + " wird gestartet"; }
+        ProgressIndicator { indeterminate: true; }
+        Text { text: stopping ? "Wird abgebrochen …" : step; wrap: word-wrap; }
+        if first: Hint { text: "Beim ersten Start dauert es etwas länger. Danach geht es schneller."; }
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle { }
+            Button { text: "Abbrechen"; enabled: !stopping; clicked => { cancel(); } }
+            Button { text: "Ausblenden"; clicked => { hide-window(); } }
+        }
+    }
+}
+
+export component AskWindow inherits Window {
+    in property <string> name;
+    in property <string> file;
+    in property <bool> installer;
+    in property <[string]> games;
+    out property <bool> existing;
+    out property <int> selected <=> box-index;
+    property <int> box-index: 0;
+    callback start();
+    callback cancel();
+
+    title: installer ? "Programm installieren" : "Programm starten";
+    width: 440px;
+    VerticalBox {
+        padding: 22px;
+        spacing: 12px;
+        Title { text: installer ? name + " installieren?" : name + " starten?"; }
+        Hint { text: file; wrap: char-wrap; }
+        if games.length > 0: VerticalLayout {
+            spacing: 6px;
+            Choice { text: "Eigenständiges Programm"; selected: !existing; chosen => { existing = false; } }
+            Choice { text: "Gehört zu etwas Vorhandenem (Patch, DLC)"; selected: existing; chosen => { existing = true; } }
+            if existing: ComboBox { model: games; current-index <=> box-index; }
+        }
+        Text {
+            text: "Windows-Programme können auf deine Dateien zugreifen. Öffne nur, was aus einer Quelle stammt, der du vertraust.";
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle { }
+            Button { text: "Abbrechen"; clicked => { cancel(); } }
+            Button { text: installer ? "Installieren" : "Starten"; primary: true; clicked => { start(); } }
+        }
+    }
+}
+
+export component UninstallWindow inherits Window {
+    in property <string> name;
+    in property <string> message;
+    out property <bool> keep <=> box.checked;
+    callback remove();
+    callback cancel();
+
+    title: "Deinstallieren";
+    width: 440px;
+    VerticalBox {
+        padding: 22px;
+        spacing: 12px;
+        Title { text: name + " deinstallieren?"; }
+        Text { text: message; wrap: word-wrap; }
+        box := CheckBox { text: "Spielstände und Einstellungen behalten"; checked: true; }
+        Hint {
+            text: box.checked
+                ? "Behält Dokumente, gespeicherte Spiele und AppData. Was ein Spiel in seinem eigenen Programmordner speichert, wird trotzdem gelöscht."
+                : "Alles wird endgültig gelöscht und landet nicht im Papierkorb.";
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle { }
+            Button { text: "Deinstallieren"; clicked => { remove(); } }
+            Button { text: "Abbrechen"; primary: true; clicked => { cancel(); } }
+        }
+    }
+}
+
+export component ErrorWindow inherits Window {
+    in property <string> name;
+    in property <string> message;
+    in property <bool> has-log;
+    callback show-log();
+    callback done();
+
+    title: "tidyplay";
+    width: 440px;
+    VerticalBox {
+        padding: 22px;
+        spacing: 12px;
+        Title { text: name; }
+        Text { text: message; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 8px;
+            Rectangle { }
+            if has-log: Button { text: "Protokoll öffnen"; clicked => { show-log(); } }
+            Button { text: "Schließen"; primary: true; clicked => { done(); } }
+        }
+    }
+}

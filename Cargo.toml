@@ -1,0 +1,22 @@
+[workspace]
+members = [".", "ui"]
+default-members = [".", "ui"]
+
+[package]
+name = "tidyplay"
+version = "0.2.0"
+edition = "2024"
+description = "Runs Windows games on Linux through Proton and leaves nothing behind"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+dirs = "7.0.0"
+libc = "0.2.191"
+pelite = "0.10.0"
+serde = { version = "1.0.230", features = ["derive"] }
+toml = "1.2.3"
+x11rb = "0.13"
+
+[profile.release]
+strip = true
+lto = "thin"
